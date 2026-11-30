@@ -1,4 +1,3 @@
-
 # Base de datos NoSQL de Kuyén
 
 ## 1. Elección del motor de base de datos
@@ -48,7 +47,7 @@ Almacena los datos de las usuarias, sus credenciales de acceso y su perfil clín
 
 Ejemplo de documento:
 
-\```json
+```json
 {
   "_id": "ObjectId",
   "nombre": "Usuaria de ejemplo",
@@ -65,7 +64,7 @@ Ejemplo de documento:
   "createdAt": "Date",
   "updatedAt": "Date"
 }
-\```
+```
 
 **Tipos de datos principales:**
 
@@ -87,7 +86,7 @@ Almacena los registros diarios de cada usuaria. Cada documento corresponde a una
 
 Ejemplo de documento:
 
-\```json
+```json
 {
   "_id": "ObjectId",
   "userId": "ObjectId",
@@ -118,7 +117,7 @@ Ejemplo de documento:
   "createdAt": "Date",
   "updatedAt": "Date"
 }
-\```
+```
 
 **Tipos de datos principales:**
 
@@ -134,13 +133,15 @@ Ejemplo de documento:
 
 El modelo utiliza subdocumentos para agrupar los datos relacionados con cada registro diario.
 
+El modelo también incorpora subesquemas para organizar los ingredientes, dolores, actividades físicas y medicamentos. Estos permiten establecer validaciones específicas para cada elemento, como rangos de intensidad, valores permitidos y campos obligatorios. Además, se definió un índice compuesto único sobre `userId` y `fecha`, que impide que una misma usuaria tenga más de un registro para el mismo día.
+
 ### 2.3. Colección symptoms
 
 Contiene el catálogo de síntomas que pueden seleccionarse y asociarse a los registros de las usuarias.
 
 Ejemplo de documento:
 
-\```json
+```json
 {
   "_id": "ObjectId",
   "id": "dolor-pelvico",
@@ -150,7 +151,7 @@ Ejemplo de documento:
   "createdAt": "Date",
   "updatedAt": "Date"
 }
-\```
+```
 
 **Tipos de datos principales:**
 
@@ -169,7 +170,7 @@ Almacena las categorías que permiten organizar el catálogo de síntomas.
 
 Ejemplo de documento:
 
-\```json
+```json
 {
   "_id": "ObjectId",
   "id": "dolor",
@@ -179,7 +180,7 @@ Ejemplo de documento:
   "createdAt": "Date",
   "updatedAt": "Date"
 }
-\```
+```
 
 **Tipos de datos principales:**
 
@@ -192,28 +193,78 @@ Ejemplo de documento:
 
 El campo `afinidad` permite asociar una categoría con uno o más diagnósticos contemplados por la aplicación.
 
-{
-  registroSintomas: {
-    dolores: [
-      {
-        sintomaId: 'dolor-pelvico',
-        intensidad: 5
-      }
-    ],
-    nivelSangrado: 'leve',
-    emociones: [],
-    sueno: {
-      horas: 8,
-      sensacionDespues: 'descansada'
-    }
-  },
-  diario: {
-    estaMenstruando: true,
-    medicamentos: [],
-    notas: 'Registro de ejemplo.'
-  }
-}
+## 3. Relaciones y decisiones de modelado
 
+Para organizar la información de Kuyén se utilizaron documentos embebidos y referencias entre colecciones, considerando cómo se almacenan y consultan los datos dentro de la aplicación.
+
+### 3.1. Documentos embebidos
+
+En la colección `dailyrecords` se decidió almacenar los objetos `registroSintomas` y `diario` dentro del mismo documento.
+
+Esta decisión se tomó porque ambos contienen información correspondiente a una misma jornada y se consultan como parte de un único registro diario.
+
+Por ejemplo, dentro de `registroSintomas` se almacenan los niveles de sangrado, dolores, síntomas, actividades físicas, emociones y datos del sueño. Por otra parte, `diario` contiene información sobre menstruación, medicamentos y notas personales.
+
+Al utilizar documentos embebidos, se puede recuperar toda la información de un día mediante una sola consulta, sin tener que distribuir estos datos en distintas colecciones.
+
+### 3.2. Referencias entre colecciones
+
+También se utilizaron referencias para relacionar documentos que representan entidades independientes.
+
+**Relación entre users y dailyrecords**
+
+Cada documento de `dailyrecords` contiene el campo `userId`, que almacena el ObjectId de la usuaria correspondiente en la colección `users`.
+
+De esta manera, una usuaria puede tener varios registros diarios asociados, mientras que cada registro pertenece a una sola usuaria.
+
+Para comprobar esta relación se implementó una consulta de agregación mediante `$lookup`, que permite combinar los registros diarios con la información de las usuarias.
+
+**Relación entre symptomcategories y symptoms**
+
+Cada documento de `symptoms` contiene el campo `categoriaId`, que permite identificar la categoría correspondiente mediante el campo `id` de la colección `symptomcategories`.
+
+Por ejemplo, un síntoma con `categoriaId: "dolor"` pertenece a la categoría cuyo identificador es `"dolor"`.
+
+Esta relación permite organizar el catálogo y consultar los síntomas según la categoría seleccionada.
+
+### 3.3. Diagrama de relaciones
+
+El siguiente diagrama representa las relaciones principales entre las colecciones de Kuyén:
+
+```mermaid
+erDiagram
+    USERS ||--o{ DAILYRECORDS : "tiene"
+    SYMPTOMCATEGORIES ||--o{ SYMPTOMS : "organiza"
+
+    USERS {
+        ObjectId _id
+        String nombre
+        String correo
+    }
+
+    DAILYRECORDS {
+        ObjectId _id
+        ObjectId userId
+        Date fecha
+        Object registroSintomas
+        Object diario
+    }
+
+    SYMPTOMCATEGORIES {
+        ObjectId _id
+        String id
+        String titulo
+    }
+
+    SYMPTOMS {
+        ObjectId _id
+        String id
+        String nombre
+        String categoriaId
+    }
+```
+
+MongoDB no utiliza claves foráneas como una base de datos relacional. Por lo tanto, las relaciones se mantienen mediante los identificadores almacenados en los documentos y se consultan utilizando operaciones como `$lookup` cuando es necesario.
 
 ## 4. Consultas por pantalla
 
@@ -234,11 +285,11 @@ Las principales operaciones son:
 
 Ejemplo de consulta:
 
-\```javascript
+```javascript
 const usuaria = await User.findOne({
   correo: correo.toLowerCase()
 });
-\```
+```
 
 Esta consulta permite localizar a la usuaria mediante su correo electrónico, que se encuentra definido como único en el modelo.
 
@@ -255,13 +306,13 @@ Las operaciones principales son:
 
 Ejemplo de consulta:
 
-\```javascript
+```javascript
 const usuaria = await User.findById(usuarioId);
-\```
+```
 
 Ejemplo de actualización:
 
-\```javascript
+```javascript
 const perfilActualizado = await User.findByIdAndUpdate(
   usuarioId,
   {
@@ -274,7 +325,7 @@ const perfilActualizado = await User.findByIdAndUpdate(
     runValidators: true
   }
 );
-\```
+```
 
 Estas consultas permiten mantener actualizada la información clínica sin necesidad de crear un documento independiente por cada modificación del perfil.
 
@@ -286,18 +337,18 @@ Esta funcionalidad permite mostrar las categorías disponibles y consultar los s
 
 Primero se consultan las categorías:
 
-\```javascript
+```javascript
 const categorias = await SymptomCategory.find();
-\```
+```
 
 Posteriormente, se filtran los síntomas de acuerdo con la categoría seleccionada y su estado de disponibilidad:
 
-\```javascript
+```javascript
 const sintomas = await Symptom.find({
   categoriaId: 'dolor',
   activo: true
 });
-\```
+```
 
 La consulta utiliza dos criterios:
 
@@ -324,22 +375,22 @@ Las operaciones implementadas corresponden al CRUD:
 
 Ejemplo de creación:
 
-\```javascript
+```javascript
 const nuevoRegistro = await DailyRecord.create({
   userId: usuarioId,
   fecha: new Date(),
   registroSintomas: {},
   diario: {}
 });
-\```
+```
 
 Ejemplo de consulta de registros:
 
-\```javascript
+```javascript
 const registros = await DailyRecord.find({
   userId: usuarioId
 }).sort({ fecha: -1 });
-\```
+```
 
 La consulta filtra los registros por la usuaria autenticada y los ordena desde la fecha más reciente hasta la más antigua.
 
@@ -366,6 +417,8 @@ La operación emplea:
 
 Esta consulta permite obtener información de los registros diarios junto con los datos de sus respectivas usuarias.
 
+En la prueba realizada con los datos de ejemplo, se obtuvieron **10 registros relacionados correctamente con sus respectivas usuarias**.
+
 #### B. Obtener estadísticas de síntomas mediante `$group`
 
 También se implementó una agregación para analizar la frecuencia de los síntomas registrados.
@@ -379,6 +432,8 @@ El proceso utiliza:
 - `$sort`: ordena los resultados según su frecuencia.
 
 Esta operación permite identificar cuáles son los síntomas que aparecen con mayor frecuencia en los registros de prueba.
+
+En la ejecución realizada se identificaron **18 síntomas distintos**. Los resultados mostraron que `hinchazon` y `fatiga` fueron los síntomas más frecuentes, con 2 registros y 2 usuarias asociadas cada uno. Los otros síntomas aparecieron una vez cada uno.
 
 ### 4.6. Resumen de consultas por funcionalidad
 
@@ -394,7 +449,6 @@ Esta operación permite identificar cuáles son los síntomas que aparecen con m
 | Estadísticas de síntomas | `dailyrecords` | `$match`, `$unwind`, `$group`, `$sort` |
 
 Las consultas descritas corresponden a las operaciones implementadas y probadas en el backend y en los scripts de consulta de la base de datos. Las agregaciones de análisis se utilizan como consultas de procesamiento de información y no representan necesariamente pantallas independientes del frontend.
-
 
 ## 5. Índices y optimización de consultas
 
@@ -622,7 +676,6 @@ node database/schema/pruebaValidacion.js
 
 Estos scripts permiten comprobar las relaciones entre colecciones, las operaciones de lectura y escritura, las agregaciones, el comportamiento de los índices y las reglas de validación definidas mediante Mongoose.
 
-
 ## 7. Uso de inteligencia artificial
 
 Durante el desarrollo de la base de datos de Kuyén se utilizó ChatGPT como herramienta de apoyo para resolver dudas técnicas, analizar alternativas de implementación y comprender distintos conceptos relacionados con MongoDB y Mongoose.
@@ -664,7 +717,7 @@ Los siguientes son ejemplos representativos de las consultas realizadas durante 
 
 **2. Explicación de Kuyén**
 
-> antes de empezar te quiero explicar bien de que se trata kuyén y como funciona la aplicacion, pq necesito que entiendas la idea. tenemos varias pantallas, una es para el registro de las usuarias y otra es para los diarios, donde pueden ir anotando sus sintomas y otras cosas, te paso el figma pa q puedas revisarlo c:
+> antes de empezar te quiero explicar bien de que se trata kuyén y como funciona la aplicacion, pq necesito que entiendas la idea. tenemos varias pantallas, una es para el registro de las usuarias y otra para los diarios, donde pueden ir anotando sus sintomas y otras cosas, te paso el figma pa q puedas revisarlo c:
 
 **3. Pruebas de Kuyén**
 
@@ -676,4 +729,4 @@ Los siguientes son ejemplos representativos de las consultas realizadas durante 
 
 **5. Funcionalidad**
 
-> PORRRRR FINNNN FUNCIONAAAAAAA se conecto mongoDB, el problemita era el tema de la IP habia registrada otra, por el wifi puede ser :D 
+> PORRRRR FINNNN FUNCIONAAAAAAA se conecto mongoDB, el problemita era el tema de la IP habia registrada otra, por el wifi puede ser :D

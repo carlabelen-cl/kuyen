@@ -1,5 +1,5 @@
 require('dotenv').config();
-console.log('¿Existe MONGODB_URI?', Boolean(process.env.MONGODB_URI));
+
 
 const app = require('./app');
 const conectarDB = require('./config/database');
