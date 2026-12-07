@@ -14,10 +14,16 @@ const normalizarFecha = (fecha) => {
   return fechaNormalizada;
 };
 
-// Crear o actualizar el registro de "Mi diario" para una fecha (upsert)
+const esFechaFutura = (fechaISO) => {
+  const ahora = new Date();
+  const hoy = `${ahora.getUTCFullYear()}-${String(ahora.getUTCMonth() + 1).padStart(2, '0')}-${String(ahora.getUTCDate()).padStart(2, '0')}`;
+  return fechaISO > hoy;
+};
+
+// Crear o actualizar el registro de "Mi diario" para una fecha
 const guardarDiario = async (req, res) => {
   try {
-    const { fecha, estaMenstruando, medicamentos, notas } = req.body;
+    const { fecha, estaMenstruando, medicamentos, nuevaNota } = req.body;
     const fechaNormalizada = normalizarFecha(fecha);
 
     if (!fechaNormalizada) {
@@ -26,22 +32,48 @@ const guardarDiario = async (req, res) => {
       });
     }
 
-    const registro = await DiaryRecord.findOneAndUpdate(
-      { userId: req.usuarioId, fecha: fechaNormalizada },
-      {
-        $set: {
-          estaMenstruando: Boolean(estaMenstruando),
-          medicamentos: Array.isArray(medicamentos) ? medicamentos : [],
-          notas: typeof notas === 'string' ? notas.slice(0, 500) : '',
-        },
-      },
-      {
-        new: true,
-        upsert: true,
-        runValidators: true,
-        setDefaultsOnInsert: true,
+    const futura = esFechaFutura(fecha);
+
+    let registro = await DiaryRecord.findOne({
+      userId: req.usuarioId,
+      fecha: fechaNormalizada,
+    });
+
+    if (!registro) {
+      registro = new DiaryRecord({
+        userId: req.usuarioId,
+        fecha: fechaNormalizada,
+        notasLista: [],
+      });
+    }
+
+    if (registro.notas && registro.notas.trim() && registro.notasLista.length === 0) {
+      registro.notasLista.push({
+        texto: registro.notas.trim(),
+        creadaEn: registro.updatedAt || new Date(),
+      });
+      registro.notas = '';
+    }
+
+    if (!futura) {
+      registro.estaMenstruando = Boolean(estaMenstruando);
+      registro.medicamentos = Array.isArray(medicamentos) ? medicamentos : [];
+    }
+
+    const textoNota = typeof nuevaNota === 'string' ? nuevaNota.trim().slice(0, 500) : '';
+    if (textoNota) {
+      if (registro.notasLista.length >= 10) {
+        return res.status(400).json({
+          mensaje: 'Has alcanzado el límite de 10 notas para este día',
+        });
       }
-    );
+      registro.notasLista.push({
+        texto: textoNota,
+        creadaEn: new Date(),
+      });
+    }
+
+    await registro.save();
 
     res.status(200).json({
       mensaje: 'Diario guardado correctamente',
@@ -60,7 +92,7 @@ const guardarDiario = async (req, res) => {
   }
 };
 
-// Obtener registros de "Mi diario" (por fecha exacta, por mes YYYY-MM para calendario, o todos)
+// Obtener registros de "Mi diario"
 const obtenerDiarios = async (req, res) => {
   try {
     const filtro = { userId: req.usuarioId };
@@ -77,7 +109,7 @@ const obtenerDiarios = async (req, res) => {
       const inicio = new Date(`${req.query.mes}-01T00:00:00.000Z`);
       const fin = new Date(inicio);
       fin.setUTCMonth(fin.getUTCMonth() + 1);
-      filtro.fecha = { $gte: inicio, $lt: fin };
+      filtro.fecha = { $gte: inicio,$lt: fin };
     }
 
     const registros = await DiaryRecord.find(filtro)

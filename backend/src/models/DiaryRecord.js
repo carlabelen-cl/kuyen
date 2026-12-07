@@ -30,6 +30,22 @@ const medicamentoSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const notaEntradaSchema = new mongoose.Schema(
+  {
+    texto: {
+      type: String,
+      required: true,
+      maxlength: 500,
+      trim: true,
+    },
+    creadaEn: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false }
+);
+
 const diaryRecordSchema = new mongoose.Schema(
   {
     userId: {
@@ -54,6 +70,14 @@ const diaryRecordSchema = new mongoose.Schema(
       default: '',
       maxlength: 500,
       trim: true,
+    },
+    notasLista: {
+      type: [notaEntradaSchema],
+      default: [],
+      validate: {
+        validator: (arr) => arr.length <= 10,
+        message: 'Máximo 10 notas por día',
+      },
     },
   },
   {
