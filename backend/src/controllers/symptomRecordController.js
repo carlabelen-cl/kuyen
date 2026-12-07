@@ -61,7 +61,7 @@ const sincronizarCatalogo = async (comidas = [], actividadesFisicas = []) => {
   }
 };
 
-// Crear o actualizar el registro de síntomas del día (upsert)
+// Guardar o acumular registro de síntomas del día
 const guardarRegistroSintomas = async (req, res) => {
   try {
     const {
@@ -69,11 +69,14 @@ const guardarRegistroSintomas = async (req, res) => {
       nivelSangrado,
       dolores,
       sintomas,
-      comidas,
-      actividadesFisicas,
       emociones,
       nivelEstres,
-      sueno,
+      nuevaComida,
+      nuevaActividad,
+      nuevoSueno,
+      comidas,
+      actividadesFisicas,
+      suenoBloques,
     } = req.body;
 
     const fechaNormalizada = normalizarFecha(fecha);
@@ -84,53 +87,97 @@ const guardarRegistroSintomas = async (req, res) => {
       });
     }
 
-    const comidasLimpias = Array.isArray(comidas)
-      ? comidas.map((c) => ({
-          momento: c.momento || 'almuerzo',
-          ingredientes: Array.isArray(c.ingredientes)
-            ? c.ingredientes.map(normalizarTexto).filter(Boolean)
-            : [],
-          sensacionDespues: Array.isArray(c.sensacionDespues) ? c.sensacionDespues : [],
-        }))
-      : [];
+    let registro = await SymptomRecord.findOne({
+      userId: req.usuarioId,
+      fecha: fechaNormalizada,
+    });
 
-    const actividadesLimpias = Array.isArray(actividadesFisicas)
-      ? actividadesFisicas
-          .filter((a) => normalizarTexto(a.nombre))
-          .map((a) => ({
-            nombre: normalizarTexto(a.nombre),
-            categoria: normalizarTexto(a.categoria) || 'general',
-            intensidad: a.intensidad || 'moderada',
-            sensacionDespues: Array.isArray(a.sensacionDespues) ? a.sensacionDespues : [],
-          }))
-      : [];
+    if (!registro) {
+      registro = new SymptomRecord({
+        userId: req.usuarioId,
+        fecha: fechaNormalizada,
+      });
+    }
 
-    const registro = await SymptomRecord.findOneAndUpdate(
-      { userId: req.usuarioId, fecha: fechaNormalizada },
-      {
-        $set: {
-          nivelSangrado: nivelSangrado || 'ninguno',
-          dolores: Array.isArray(dolores) ? dolores : [],
-          sintomas: Array.isArray(sintomas) ? sintomas : [],
-          comidas: comidasLimpias,
-          actividadesFisicas: actividadesLimpias,
-          emociones: Array.isArray(emociones) ? emociones : [],
-          nivelEstres: nivelEstres ?? null,
-          sueno: {
-            horas: sueno?.horas ?? null,
-            calidad: sueno?.calidad ?? '',
-          },
-        },
-      },
-      {
-        new: true,
-        upsert: true,
-        runValidators: true,
-        setDefaultsOnInsert: true,
+    if (nivelSangrado !== undefined) {
+      registro.nivelSangrado = nivelSangrado || 'ninguno';
+    }
+
+    if (Array.isArray(dolores)) {
+      registro.dolores = dolores;
+    }
+
+    if (Array.isArray(sintomas)) {
+      registro.sintomas = Array.from(new Set(sintomas));
+    }
+
+    if (Array.isArray(emociones)) {
+      registro.emociones = Array.from(new Set(emociones));
+    }
+
+    if (nivelEstres !== undefined) {
+      registro.nivelEstres = nivelEstres;
+    }
+
+    // Si envían arreglos completos (por ejemplo al eliminar un ítem), reemplazarlos
+    if (Array.isArray(comidas)) {
+      registro.comidas = comidas;
+    }
+    if (Array.isArray(actividadesFisicas)) {
+      registro.actividadesFisicas = actividadesFisicas;
+    }
+    if (Array.isArray(suenoBloques)) {
+      registro.suenoBloques = suenoBloques;
+    }
+
+    // Acumular nueva comida del momento
+    if (nuevaComida && Array.isArray(nuevaComida.ingredientes) && nuevaComida.ingredientes.length > 0) {
+      const limpia = {
+        momento: nuevaComida.momento || 'almuerzo',
+        ingredientes: nuevaComida.ingredientes.map(normalizarTexto).filter(Boolean),
+        sensacionDespues: Array.isArray(nuevaComida.sensacionDespues) ? nuevaComida.sensacionDespues : [],
+        registradoEn: new Date(),
+      };
+      if (limpia.ingredientes.length > 0) {
+        registro.comidas.push(limpia);
       }
-    );
+    }
 
-    await sincronizarCatalogo(comidasLimpias, actividadesLimpias);
+    // Acumular nueva actividad física
+    if (nuevaActividad && normalizarTexto(nuevaActividad.nombre)) {
+      registro.actividadesFisicas.push({
+        nombre: normalizarTexto(nuevaActividad.nombre),
+        categoria: normalizarTexto(nuevaActividad.categoria) || 'general',
+        intensidad: nuevaActividad.intensidad || 'moderada',
+        sensacionDespues: Array.isArray(nuevaActividad.sensacionDespues) ? nuevaActividad.sensacionDespues : [],
+        registradoEn: new Date(),
+      });
+    }
+
+    // Acumular nuevo bloque de sueño o siesta
+    if (nuevoSueno && Number(nuevoSueno.horas) > 0) {
+      registro.suenoBloques.push({
+        tipo: nuevoSueno.tipo === 'siesta' ? 'siesta' : 'noche',
+        horas: Number(nuevoSueno.horas),
+        calidad: nuevoSueno.calidad || 'regular',
+        registradoEn: new Date(),
+      });
+    }
+
+    // Recalcular resumen total de sueño del día para facilitar correlación
+    if (registro.suenoBloques.length > 0) {
+      const totalHoras = registro.suenoBloques.reduce((acc, b) => acc + (Number(b.horas) || 0), 0);
+      const ultimoBloque = registro.suenoBloques[registro.suenoBloques.length - 1];
+      registro.sueno = {
+        horas: Math.min(24, Number(totalHoras.toFixed(1))),
+        calidad: ultimoBloque.calidad || '',
+      };
+    } else {
+      registro.sueno = { horas: null, calidad: '' };
+    }
+
+    await registro.save();
+    await sincronizarCatalogo(registro.comidas, registro.actividadesFisicas);
 
     res.status(200).json({
       mensaje: 'Registro de síntomas guardado correctamente',

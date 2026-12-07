@@ -32,6 +32,10 @@ const comidaSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    registradoEn: {
+      type: Date,
+      default: Date.now,
+    },
   },
   { _id: false }
 );
@@ -58,6 +62,36 @@ const actividadSchema = new mongoose.Schema(
     sensacionDespues: {
       type: [String],
       default: [],
+    },
+    registradoEn: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: false }
+);
+
+const suenoBloqueSchema = new mongoose.Schema(
+  {
+    tipo: {
+      type: String,
+      enum: ['noche', 'siesta'],
+      default: 'noche',
+    },
+    horas: {
+      type: Number,
+      required: true,
+      min: 0.5,
+      max: 24,
+    },
+    calidad: {
+      type: String,
+      enum: ['muy-malo', 'malo', 'regular', 'bueno', 'excelente', ''],
+      default: 'regular',
+    },
+    registradoEn: {
+      type: Date,
+      default: Date.now,
     },
   },
   { _id: false }
@@ -104,6 +138,10 @@ const symptomRecordSchema = new mongoose.Schema(
       min: 1,
       max: 5,
       default: null,
+    },
+    suenoBloques: {
+      type: [suenoBloqueSchema],
+      default: [],
     },
     sueno: {
       horas: {
