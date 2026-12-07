@@ -134,12 +134,14 @@ const guardarRegistroSintomas = async (req, res) => {
       });
     }
 
+    
     // Acumular nuevo bloque de sueño o siesta
     if (nuevoSueno && Number(nuevoSueno.horas) > 0) {
       registro.suenoBloques.push({
         tipo: nuevoSueno.tipo === 'siesta' ? 'siesta' : 'noche',
         horas: Number(nuevoSueno.horas),
         calidad: nuevoSueno.calidad || 'regular',
+        sensacionDespues: Array.isArray(nuevoSueno.sensacionDespues) ? nuevoSueno.sensacionDespues : [],
         registradoEn: new Date(),
       });
     }

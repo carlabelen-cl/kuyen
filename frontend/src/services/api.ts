@@ -1,13 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+// Cambia entre tu servidor local (IP de tu PC en Wi-Fi) o Render según estés probando
 const API_URL = 'https://kuyen.onrender.com';
-const TOKEN_KEY = 'kuyen:token';
 
 export async function apiRequest(
   endpoint: string,
   options: RequestInit = {}
 ) {
-  const token = await AsyncStorage.getItem(TOKEN_KEY);
+  const token = await AsyncStorage.getItem('kuyen:token');
 
   const response = await fetch(`${API_URL}${endpoint}`, {
     ...options,

@@ -9,9 +9,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
 import Button from '../components/Button';
 import { apiRequest } from '../services/api';
+import { CATEGORIAS } from '../data/sintomas';
 import { colors, fonts } from '../theme/colors';
 
 type Medicamento = {
@@ -36,9 +38,16 @@ type RegistroDiario = {
   notasLista?: NotaEntrada[];
 };
 
-type IndicadorSintomasDia = {
-  tieneDolor: boolean;
-  tieneSangrado: boolean;
+type RegistroSintomasDia = {
+  fecha: string;
+  nivelSangrado: string;
+  dolores: { sintomaId: string; intensidad: number }[];
+  sintomas: string[];
+  comidas: { momento: string; ingredientes: string[]; sensacionDespues: string[] }[];
+  actividadesFisicas: { nombre: string; intensidad: string; sensacionDespues: string[] }[];
+  sueno?: { horas: number | null; calidad: string };
+  emociones?: string[];
+  nivelEstres?: number | null;
 };
 
 const MAX_NOTAS_DIA = 10;
@@ -65,25 +74,33 @@ export default function DailyRecordScreen() {
   });
 
   const [registrosMes, setRegistrosMes] = useState<Record<string, RegistroDiario>>({});
-  const [indicadoresMes, setIndicadoresMes] = useState<Record<string, IndicadorSintomasDia>>({});
+  const [sintomasMes, setSintomasMes] = useState<Record<string, RegistroSintomasDia>>({});
   const [cargando, setCargando] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
-  // Banner de estado con estética Kuyén
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+  const [resumenClinicoAbierto, setResumenClinicoAbierto] = useState(false);
 
-  // Campos del formulario
   const [estaMenstruando, setEstaMenstruando] = useState(false);
   const [medicamentos, setMedicamentos] = useState<Medicamento[]>([]);
   const [notasGuardadas, setNotasGuardadas] = useState<NotaEntrada[]>([]);
   const [nuevaNota, setNuevaNota] = useState('');
 
-  // Campos para agregar medicamento
   const [nuevoMedNombre, setNuevoMedNombre] = useState('');
   const [nuevoMedDosis, setNuevoMedDosis] = useState('');
 
   const esFutura = fechaSeleccionada > hoy;
   const mesKey = `${mesVista.year}-${String(mesVista.month + 1).padStart(2, '0')}`;
+
+  const mapaNombresSintomas = useMemo(() => {
+    const mapa: Record<string, string> = {};
+    CATEGORIAS.forEach((c) => {
+      c.sintomas.forEach((s) => {
+        mapa[s.id] = s.nombre;
+      });
+    });
+    return mapa;
+  }, []);
 
   const mostrarAviso = (tipo: 'ok' | 'error', texto: string) => {
     setAviso({ tipo, texto });
@@ -106,15 +123,12 @@ export default function DailyRecordScreen() {
       });
       setRegistrosMes(mapaDiario);
 
-      const mapaIndicadores: Record<string, IndicadorSintomasDia> = {};
-      (respSintomas.registros || []).forEach((reg: any) => {
+      const mapaSintomas: Record<string, RegistroSintomasDia> = {};
+      (respSintomas.registros || []).forEach((reg: RegistroSintomasDia) => {
         const clave = reg.fecha.slice(0, 10);
-        mapaIndicadores[clave] = {
-          tieneDolor: Array.isArray(reg.dolores) && reg.dolores.length > 0,
-          tieneSangrado: Boolean(reg.nivelSangrado && reg.nivelSangrado !== 'ninguno'),
-        };
+        mapaSintomas[clave] = reg;
       });
-      setIndicadoresMes(mapaIndicadores);
+      setSintomasMes(mapaSintomas);
     } catch (error) {
       console.log('Error cargando mes del diario:', error);
     } finally {
@@ -122,13 +136,16 @@ export default function DailyRecordScreen() {
     }
   }, [mesKey]);
 
-  useEffect(() => {
-    cargarMes();
-  }, [cargarMes]);
+  useFocusEffect(
+    useCallback(() => {
+      cargarMes();
+    }, [cargarMes])
+  );
 
   useEffect(() => {
     setAviso(null);
     setNuevaNota('');
+    setResumenClinicoAbierto(false);
     const reg = registrosMes[fechaSeleccionada];
     if (reg) {
       setEstaMenstruando(Boolean(reg.estaMenstruando));
@@ -231,19 +248,33 @@ export default function DailyRecordScreen() {
   const fechaLegible = useMemo(() => {
     const [y, m, d] = fechaSeleccionada.split('-').map(Number);
     const dt = new Date(y, m - 1, d);
-    return dt.toLocaleDateString('es-CL', {
+    const raw = dt.toLocaleDateString('es-CL', {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
     });
+    return raw.charAt(0).toUpperCase() + raw.slice(1);
   }, [fechaSeleccionada]);
 
-const formatearHora = (iso: string) => {
+  const formatearHora = (iso: string) => {
     if (!iso || iso.endsWith('T00:00:00.000Z')) return '';
     const dt = new Date(iso);
     if (Number.isNaN(dt.getTime())) return '';
     return dt.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
   };
+
+  const regSintomasDia = sintomasMes[fechaSeleccionada];
+  const tieneResumenClinico = Boolean(
+    regSintomasDia &&
+      (regSintomasDia.nivelSangrado !== 'ninguno' ||
+        regSintomasDia.dolores.length > 0 ||
+        regSintomasDia.sintomas.length > 0 ||
+        regSintomasDia.comidas.length > 0 ||
+        regSintomasDia.actividadesFisicas.length > 0 ||
+        (regSintomasDia.sueno?.horas && regSintomasDia.sueno.horas > 0) ||
+        (regSintomasDia.emociones && regSintomasDia.emociones.length > 0) ||
+        regSintomasDia.nivelEstres)
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -281,15 +312,23 @@ const formatearHora = (iso: string) => {
                 if (!iso) return <View key={`empty-${idx}`} style={styles.dayCell} />;
                 const seleccionado = iso === fechaSeleccionada;
                 const regDiario = registrosMes[iso];
-                const indSintomas = indicadoresMes[iso];
+                const regSint = sintomasMes[iso];
 
-                const haySangrado = Boolean(regDiario?.estaMenstruando || indSintomas?.tieneSangrado);
-                const hayDolor = Boolean(indSintomas?.tieneDolor);
+                const haySangrado = Boolean(
+                  regDiario?.estaMenstruando ||
+                    (regSint?.nivelSangrado && regSint.nivelSangrado !== 'ninguno')
+                );
+                const hayDolor = Boolean(regSint?.dolores && regSint.dolores.length > 0);
                 const hayNotaOMed = Boolean(
-                  regDiario &&
+                  (regDiario &&
                     ((regDiario.notasLista && regDiario.notasLista.length > 0) ||
                       Boolean(regDiario.notas?.trim()) ||
-                      (regDiario.medicamentos && regDiario.medicamentos.length > 0))
+                      (regDiario.medicamentos && regDiario.medicamentos.length > 0))) ||
+                    (regSint &&
+                      (regSint.sintomas.length > 0 ||
+                        regSint.comidas.length > 0 ||
+                        regSint.actividadesFisicas.length > 0 ||
+                        (regSint.sueno?.horas && regSint.sueno.horas > 0)))
                 );
                 const numeroDia = Number(iso.slice(8, 10));
                 const iconColor = seleccionado ? colors.card : colors.primary;
@@ -326,7 +365,7 @@ const formatearHora = (iso: string) => {
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.dot, { backgroundColor: colors.primary }]} />
-              <Text style={styles.legendText}>Nota / Med.</Text>
+              <Text style={styles.legendText}>Registro / Nota</Text>
             </View>
           </View>
         </View>
@@ -339,13 +378,116 @@ const formatearHora = (iso: string) => {
               <Text style={styles.badgeText}>FECHA FUTURA</Text>
             </View>
           ) : (
-            registrosMes[fechaSeleccionada] && (
+            (registrosMes[fechaSeleccionada] || tieneResumenClinico) && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>REGISTRADO</Text>
               </View>
             )
           )}
         </View>
+
+        {/* Resumen clínico desplegable de "Registrar mi día" */}
+        {!esFutura && tieneResumenClinico && regSintomasDia && (
+          <View style={styles.clinicalAccordionCard}>
+            <Pressable
+              style={styles.clinicalAccordionHeader}
+              onPress={() => setResumenClinicoAbierto((v) => !v)}
+            >
+              <View style={styles.iconCircle}>
+                <Ionicons name="clipboard-outline" size={20} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardTitle}>Resumen del día</Text>
+                <Text style={styles.cardSub}>
+                  {[
+                    regSintomasDia.dolores.length > 0 ? `${regSintomasDia.dolores.length} dolor(es)` : '',
+                    regSintomasDia.sintomas.length > 0 ? `${regSintomasDia.sintomas.length} síntoma(s)` : '',
+                    regSintomasDia.comidas.length > 0 ? `${regSintomasDia.comidas.length} comida(s)` : '',
+                    regSintomasDia.actividadesFisicas.length > 0
+                      ? `${regSintomasDia.actividadesFisicas.length} actividad(es)`
+                      : '',
+                    regSintomasDia.sueno?.horas ? `${regSintomasDia.sueno.horas} h sueño` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || 'Ver detalles registrados hoy'}
+                </Text>
+              </View>
+              <Ionicons
+                name={resumenClinicoAbierto ? 'chevron-up' : 'chevron-down'}
+                size={20}
+                color={colors.muted}
+              />
+            </Pressable>
+
+            {resumenClinicoAbierto && (
+              <View style={styles.clinicalAccordionBody}>
+                {regSintomasDia.nivelSangrado !== 'ninguno' && (
+                  <Text style={styles.summaryLine}>
+                    • Sangrado: {regSintomasDia.nivelSangrado}
+                  </Text>
+                )}
+
+                {regSintomasDia.dolores.length > 0 && (
+                  <Text style={styles.summaryLine}>
+                    • Dolores:{' '}
+                    {regSintomasDia.dolores
+                      .map((d) => `${mapaNombresSintomas[d.sintomaId] || d.sintomaId} (${d.intensidad}/10)`)
+                      .join(', ')}
+                  </Text>
+                )}
+
+                {regSintomasDia.sintomas.filter(
+                  (id) => !regSintomasDia.dolores.some((d) => d.sintomaId === id)
+                ).length > 0 && (
+                  <Text style={styles.summaryLine}>
+                    • Síntomas:{' '}
+                    {regSintomasDia.sintomas
+                      .filter((id) => !regSintomasDia.dolores.some((d) => d.sintomaId === id))
+                      .map((id) => mapaNombresSintomas[id] || id)
+                      .join(', ')}
+                  </Text>
+                )}
+
+                {regSintomasDia.comidas.length > 0 && (
+                  <Text style={styles.summaryLine}>
+                    • Comidas:{' '}
+                    {regSintomasDia.comidas
+                      .map((c) => `${c.momento} (${c.ingredientes.join(', ')})`)
+                      .join(' · ')}
+                  </Text>
+                )}
+
+                {regSintomasDia.actividadesFisicas.length > 0 && (
+                  <Text style={styles.summaryLine}>
+                    • Actividad:{' '}
+                    {regSintomasDia.actividadesFisicas
+                      .map((a) => `${a.nombre} (${a.intensidad})`)
+                      .join(', ')}
+                  </Text>
+                )}
+
+                {regSintomasDia.sueno?.horas && regSintomasDia.sueno.horas > 0 && (
+                  <Text style={styles.summaryLine}>
+                    • Sueño total: {regSintomasDia.sueno.horas} h ({regSintomasDia.sueno.calidad})
+                  </Text>
+                )}
+
+                {((regSintomasDia.emociones && regSintomasDia.emociones.length > 0) ||
+                  regSintomasDia.nivelEstres) && (
+                  <Text style={styles.summaryLine}>
+                    • Ánimo / Estrés:{' '}
+                    {[
+                      regSintomasDia.emociones?.join(', '),
+                      regSintomasDia.nivelEstres ? `Estrés ${regSintomasDia.nivelEstres}/5` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
+        )}
 
         {esFutura ? (
           <View style={styles.futureBanner}>
@@ -427,7 +569,7 @@ const formatearHora = (iso: string) => {
           </>
         )}
 
-        {/* Notas del día (inmutables una vez guardadas, máx. 10 por día) */}
+        {/* Notas del día */}
         <View style={styles.notesHeaderRow}>
           <Text style={styles.sectionTitle}>Notas del día</Text>
           <Text style={styles.notesLimit}>
@@ -464,7 +606,7 @@ const formatearHora = (iso: string) => {
           <Text style={styles.emptyText}>Alcanzaste el máximo de 10 notas para este día.</Text>
         )}
 
-        {/* Aviso integrado con estética Kuyén */}
+        {/* Aviso con estética Kuyén */}
         {aviso && (
           <View
             style={[
@@ -543,10 +685,34 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semi,
     fontSize: 15,
     color: colors.text,
-    textTransform: 'capitalize',
   },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, backgroundColor: colors.surface },
   badgeText: { fontFamily: fonts.semi, fontSize: 10, letterSpacing: 0.8, color: colors.primary },
+  clinicalAccordionCard: {
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 14,
+  },
+  clinicalAccordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  clinicalAccordionBody: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  summaryLine: {
+    fontFamily: fonts.body,
+    fontSize: 13,
+    color: colors.text,
+    lineHeight: 20,
+    marginBottom: 3,
+  },
   futureBanner: {
     flexDirection: 'row',
     alignItems: 'center',

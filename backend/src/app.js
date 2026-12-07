@@ -4,9 +4,9 @@ const cors = require('cors');
 const authRoutes = require('./routes/authRoutes');
 const perfilRoutes = require('./routes/perfilRoutes');
 const sintomasRoutes = require('./routes/sintomasRoutes');
-const dailyRecordRoutes = require('./routes/dailyRecordRoutes');
 const diaryRoutes = require('./routes/diaryRoutes');
 const symptomRecordRoutes = require('./routes/symptomRecordRoutes');
+const patronesRoutes = require('./routes/patronesRoutes');
 
 const app = express();
 
@@ -18,9 +18,9 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/perfil', perfilRoutes);
 app.use('/api/sintomas', sintomasRoutes);
-app.use('/api/registros', dailyRecordRoutes);
 app.use('/api/diario', diaryRoutes);
 app.use('/api/registro-sintomas', symptomRecordRoutes);
+app.use('/api/patrones', patronesRoutes);
 
 // Ruta de prueba
 app.get('/', (req, res) => {

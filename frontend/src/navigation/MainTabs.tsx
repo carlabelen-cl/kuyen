@@ -2,7 +2,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import HomeScreen from '../screens/HomeScreen';
 import DailyRecordScreen from '../screens/DailyRecordScreen';
-import PlaceholderScreen from '../screens/PlaceholderScreen';
+import PatternsScreen from '../screens/PatternsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import { colors, fonts } from '../theme/colors';
 
@@ -29,7 +29,7 @@ export default function MainTabs() {
     >
       <Tab.Screen name="Inicio" component={HomeScreen} />
       <Tab.Screen name="Mi diario" component={DailyRecordScreen} />
-      <Tab.Screen name="Patrones" component={PlaceholderScreen} />
+      <Tab.Screen name="Patrones" component={PatternsScreen} />
       <Tab.Screen name="Mi perfil" component={ProfileScreen} />
     </Tab.Navigator>
   );

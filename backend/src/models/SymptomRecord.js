@@ -89,6 +89,10 @@ const suenoBloqueSchema = new mongoose.Schema(
       enum: ['muy-malo', 'malo', 'regular', 'bueno', 'excelente', ''],
       default: 'regular',
     },
+    sensacionDespues: {
+      type: [String],
+      default: [],
+    },
     registradoEn: {
       type: Date,
       default: Date.now,
@@ -161,6 +165,7 @@ const symptomRecordSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
 
 symptomRecordSchema.index({ userId: 1, fecha: 1 }, { unique: true });
 
