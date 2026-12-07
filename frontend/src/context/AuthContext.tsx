@@ -1,8 +1,18 @@
-
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Usuaria } from '../database/mockDb';
 import { apiRequest } from '../services/api';
+
+export type Usuaria = {
+  id: string;
+  nombre: string;
+  edad: number;
+  correo: string;
+  diagnosticos: string[];
+  etapa?: string;
+  antiguedad?: string;
+  sintomas: string[];
+  onboardingCompleto: boolean;
+};
 
 // Información que devuelve el backend al iniciar sesión
 type RespuestaLogin = {
@@ -33,9 +43,7 @@ const convertirUsuaria = (datos: RespuestaLogin['usuaria']): Usuaria => {
     id: datos.id,
     nombre: datos.nombre,
     edad: datos.edad,
-    nacionalidad: '',
     correo: datos.correo,
-    clave: '',
     diagnosticos: perfil?.diagnosticos ?? [],
     etapa: perfil?.etapa ?? undefined,
     antiguedad: perfil?.antiguedad ?? undefined,
@@ -47,7 +55,7 @@ const convertirUsuaria = (datos: RespuestaLogin['usuaria']): Usuaria => {
 type AuthValue = {
   usuaria: Usuaria | null;
   cargando: boolean;
-  registrar: (datos: Pick<Usuaria, 'nombre' | 'edad' | 'nacionalidad' | 'correo' | 'clave'>) => Promise<void>;
+  registrar: (datos: { nombre: string; edad: number; correo: string; clave: string }) => Promise<void>;
   ingresar: (correo: string, clave: string) => Promise<void>;
   actualizarPerfil: (cambios: Partial<Usuaria>) => Promise<void>;
   salir: () => Promise<void>;

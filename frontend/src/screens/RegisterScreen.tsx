@@ -7,35 +7,31 @@ import { RootStackParamList } from '../navigation/types';
 import OnboardingHeader from '../components/OnboardingHeader';
 import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
 import TextField from '../components/TextField';
-import SelectField from '../components/SelectField';
 import Button from '../components/Button';
 import { useAuth } from '../context/AuthContext';
 import { colors, fonts } from '../theme/colors';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
-const NACIONALIDADES = ['Chile', 'Argentina', 'Perú', 'Bolivia', 'Colombia', 'Venezuela', 'México', 'España', 'Otra'];
-
 export default function RegisterScreen({ navigation }: Props) {
   const { registrar } = useAuth();
   const [nombre, setNombre] = useState('');
   const [edad, setEdad] = useState('');
-  const [nacionalidad, setNacionalidad] = useState<string>();
   const [correo, setCorreo] = useState('');
   const [clave, setClave] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
-  const valido = nombre.trim() && edad && nacionalidad && correo.includes('@') && clave.length >= 8;
+  const valido = nombre.trim() && edad && correo.includes('@') && clave.length >= 8;
 
   const continuar = async () => {
     setError('');
     setGuardando(true);
     try {
-      await registrar({ nombre, edad: parseInt(edad, 10), nacionalidad: nacionalidad!, correo, clave });
+      await registrar({ nombre, edad: parseInt(edad, 10), correo, clave });
       navigation.navigate('ClinicalProfile');
-        } catch (e) {
-          console.log('ERROR AL REGISTRAR:', e);
+    } catch (e) {
+      console.log('ERROR AL REGISTRAR:', e);
       setError(
         e instanceof Error && e.message.includes('correo')
           ? 'Este correo ya está registrado.'
@@ -55,7 +51,6 @@ export default function RegisterScreen({ navigation }: Props) {
 
         <TextField label="Nombre" placeholder="Tu nombre" value={nombre} onChangeText={setNombre} />
         <TextField label="Edad" placeholder="Tu edad" value={edad} onChangeText={setEdad} keyboardType="number-pad" maxLength={2} />
-        <SelectField label="Nacionalidad" placeholder="Selecciona tu nacionalidad" value={nacionalidad} options={NACIONALIDADES} onSelect={setNacionalidad} />
         <TextField label="Correo" placeholder="nombre@correo.com" value={correo} onChangeText={setCorreo} keyboardType="email-address" autoCapitalize="none" />
         <TextField label="Contraseña" placeholder="Crea una contraseña" value={clave} onChangeText={setClave} password hint="Usa al menos 8 caracteres." />
 
