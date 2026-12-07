@@ -18,49 +18,6 @@ const normalizarFecha = (fecha) => {
 const normalizarTexto = (texto) =>
   typeof texto === 'string' ? texto.trim().toLowerCase() : '';
 
-// Registrar alimentos y deportes nuevos en CatalogItem sin bloquear el guardado
-const sincronizarCatalogo = async (comidas = [], actividadesFisicas = []) => {
-  const operaciones = [];
-
-  comidas.forEach((comida) => {
-    (comida.ingredientes || []).forEach((ing) => {
-      const nombre = normalizarTexto(ing);
-      if (nombre) {
-        operaciones.push({
-          updateOne: {
-            filter: { tipo: 'alimento', nombre },
-            update: { $setOnInsert: { tipo: 'alimento', nombre, categoria: 'general' } },
-            upsert: true,
-          },
-        });
-      }
-    });
-  });
-
-  actividadesFisicas.forEach((act) => {
-    const nombre = normalizarTexto(act.nombre);
-    if (nombre) {
-      operaciones.push({
-        updateOne: {
-          filter: { tipo: 'deporte', nombre },
-          update: {
-            $setOnInsert: {
-              tipo: 'deporte',
-              nombre,
-              categoria: normalizarTexto(act.categoria) || 'general',
-            },
-          },
-          upsert: true,
-        },
-      });
-    }
-  });
-
-  if (operaciones.length > 0) {
-    await CatalogItem.bulkWrite(operaciones, { ordered: false }).catch(() => {});
-  }
-};
-
 // Guardar o acumular registro de síntomas del día
 const guardarRegistroSintomas = async (req, res) => {
   try {
@@ -119,7 +76,6 @@ const guardarRegistroSintomas = async (req, res) => {
       registro.nivelEstres = nivelEstres;
     }
 
-    // Si envían arreglos completos (por ejemplo al eliminar un ítem), reemplazarlos
     if (Array.isArray(comidas)) {
       registro.comidas = comidas;
     }
@@ -130,24 +86,48 @@ const guardarRegistroSintomas = async (req, res) => {
       registro.suenoBloques = suenoBloques;
     }
 
-    // Acumular nueva comida del momento
+    // Validar contra CatalogItem y acumular nueva comida
     if (nuevaComida && Array.isArray(nuevaComida.ingredientes) && nuevaComida.ingredientes.length > 0) {
-      const limpia = {
+      const ingredientesNormalizados = Array.from(
+        new Set(nuevaComida.ingredientes.map(normalizarTexto).filter(Boolean))
+      );
+
+      const encontrados = await CatalogItem.find({
+        tipo: 'alimento',
+        nombre: { $in: ingredientesNormalizados },
+      }).lean();
+
+      if (encontrados.length !== ingredientesNormalizados.length) {
+        return res.status(400).json({
+          mensaje: 'Selecciona únicamente alimentos válidos desde la lista sugerida.',
+        });
+      }
+
+      registro.comidas.push({
         momento: nuevaComida.momento || 'almuerzo',
-        ingredientes: nuevaComida.ingredientes.map(normalizarTexto).filter(Boolean),
+        ingredientes: encontrados.map((e) => e.etiqueta),
         sensacionDespues: Array.isArray(nuevaComida.sensacionDespues) ? nuevaComida.sensacionDespues : [],
         registradoEn: new Date(),
-      };
-      if (limpia.ingredientes.length > 0) {
-        registro.comidas.push(limpia);
-      }
+      });
     }
 
-    // Acumular nueva actividad física
+    // Validar contra CatalogItem y acumular nueva actividad física
     if (nuevaActividad && normalizarTexto(nuevaActividad.nombre)) {
+      const nombreDeporte = normalizarTexto(nuevaActividad.nombre);
+      const deporteValido = await CatalogItem.findOne({
+        tipo: 'deporte',
+        nombre: nombreDeporte,
+      }).lean();
+
+      if (!deporteValido) {
+        return res.status(400).json({
+          mensaje: 'Selecciona un deporte o actividad física válida desde la lista.',
+        });
+      }
+
       registro.actividadesFisicas.push({
-        nombre: normalizarTexto(nuevaActividad.nombre),
-        categoria: normalizarTexto(nuevaActividad.categoria) || 'general',
+        nombre: deporteValido.etiqueta,
+        categoria: deporteValido.categoria || 'general',
         intensidad: nuevaActividad.intensidad || 'moderada',
         sensacionDespues: Array.isArray(nuevaActividad.sensacionDespues) ? nuevaActividad.sensacionDespues : [],
         registradoEn: new Date(),
@@ -164,7 +144,7 @@ const guardarRegistroSintomas = async (req, res) => {
       });
     }
 
-    // Recalcular resumen total de sueño del día para facilitar correlación
+    // Recalcular resumen total de sueño del día
     if (registro.suenoBloques.length > 0) {
       const totalHoras = registro.suenoBloques.reduce((acc, b) => acc + (Number(b.horas) || 0), 0);
       const ultimoBloque = registro.suenoBloques[registro.suenoBloques.length - 1];
@@ -177,7 +157,6 @@ const guardarRegistroSintomas = async (req, res) => {
     }
 
     await registro.save();
-    await sincronizarCatalogo(registro.comidas, registro.actividadesFisicas);
 
     res.status(200).json({
       mensaje: 'Registro de síntomas guardado correctamente',
@@ -196,7 +175,7 @@ const guardarRegistroSintomas = async (req, res) => {
   }
 };
 
-// Obtener registros de síntomas (por fecha, por mes YYYY-MM, o todos)
+// Obtener registros de síntomas
 const obtenerRegistrosSintomas = async (req, res) => {
   try {
     const filtro = { userId: req.usuarioId };
@@ -233,13 +212,14 @@ const obtenerRegistrosSintomas = async (req, res) => {
   }
 };
 
-// Buscar sugerencias de alimentos o deportes en el catálogo
+// Obtener ítems del catálogo (alimentos, deportes y sensaciones)
 const buscarCatalogo = async (req, res) => {
   try {
     const { tipo, q } = req.query;
+    const tiposValidos = ['alimento', 'deporte', 'sensacion_comida', 'sensacion_deporte', 'sensacion_sueno'];
     const filtro = {};
 
-    if (tipo === 'alimento' || tipo === 'deporte') {
+    if (tiposValidos.includes(tipo)) {
       filtro.tipo = tipo;
     }
 
@@ -248,9 +228,11 @@ const buscarCatalogo = async (req, res) => {
       filtro.nombre = { $regex: textoSeguro, $options: 'i' };
     }
 
+    const limite = tipo && tipo.startsWith('sensacion_') ? 50 : 40;
+
     const items = await CatalogItem.find(filtro)
-      .sort({ nombre: 1 })
-      .limit(25)
+      .sort({ etiqueta: 1 })
+      .limit(limite)
       .lean();
 
     res.status(200).json({

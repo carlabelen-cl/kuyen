@@ -1,18 +1,20 @@
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
 import Button from '../components/Button';
 import { useAuth } from '../context/AuthContext';
 import { colors, fonts } from '../theme/colors';
 
-// Datos de ejemplo (después vendrán del algoritmo de correlación)
+// Datos de ejemplo (en el siguiente paso vendrán del endpoint de correlación real)
 const FACTORES = [
   { nombre: 'Comidas', dolor: 68, ansiedad: 24 },
   { nombre: 'Estrés', dolor: 72, ansiedad: 84 },
   { nombre: 'Dormir poco', dolor: 76, ansiedad: 81 },
 ];
 
-// 4 niveles de intensidad, igual que "Escala 1-4" del Figma
 const nivel = (v: number) => (v >= 80 ? 3 : v >= 70 ? 2 : v >= 50 ? 1 : 0);
 const FONDOS = [colors.border, colors.primarySoft, colors.primary, colors.primaryDark];
 
@@ -20,13 +22,14 @@ function Celda({ valor }: { valor: number }) {
   const n = nivel(valor);
   return (
     <View style={[styles.cell, { backgroundColor: FONDOS[n] }]}>
-      <Text style={[styles.cellText, { color: n >= 2 ? '#fff' : colors.text }]}>{valor}%</Text>
+      <Text style={[styles.cellText, { color: n >= 2 ? colors.card : colors.text }]}>{valor}%</Text>
     </View>
   );
 }
 
 export default function HomeScreen() {
   const { usuaria } = useAuth();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const primerNombre = usuaria?.nombre.split(' ')[0] ?? '';
 
   const fecha = new Date()
@@ -54,7 +57,10 @@ export default function HomeScreen() {
           <Text style={styles.cardTitle}>¿Cómo te sientes hoy?</Text>
           <Text style={styles.cardText}>Registra tus síntomas, comidas y descanso.</Text>
           <View style={{ height: 16 }} />
-          <Button title="Registrar mi día" onPress={() => { /* aquí irá la pantalla 06 */ }} />
+          <Button
+            title="Registrar mi día"
+            onPress={() => navigation.navigate('SymptomRecord')}
+          />
         </View>
 
         {/* Correlaciones */}

@@ -1,24 +1,27 @@
-import { createNativeStackNavigator } from '@react-navigation/native-stack'; //Trae una herramienta para crear una "pila" (Stack) de pantallas. Imagina una pila de cartas: cuando vas a una pantalla nueva, pones una carta encima; cuando das "atrás", quitas la carta de arriba.
-import { RootStackParamList } from './types'; // Importa una "lista de reglas" de TypeScript que define cómo se llaman las pantallas y qué datos se le pueden enviar a cada una para evitar errores de escritura.
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { RootStackParamList } from './types';
 import WelcomeScreen from '../screens/WelcomeScreen';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import ClinicalProfileScreen from '../screens/ClinicalProfileScreen';
 import OnboardingSymptomsScreen from '../screens/OnboardingSymptomsScreen';
 import MainTabs from './MainTabs';
+import SymptomRecordScreen from '../screens/SymptomRecordScreen';
 import { useAuth } from '../context/AuthContext';
-// usamos el stack navigator para manejar la navegación entre pantallas, y usamos el contexto de autenticación para saber si la usuaria ya completó el onboarding o no, y así mostrarle las pantallas correspondientes
 
-const Stack = createNativeStackNavigator<RootStackParamList>(); // creamos el stack navigator con el tipo de parámetros que se pueden pasar entre pantallas, para poder usarlo en el stack navigator
+const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
-  const { usuaria, cargando } = useAuth(); // si es que la usaria aún está cargando se muestra en blanco la pantalla por fracción de segundos 
+  const { usuaria, cargando } = useAuth();
   if (cargando) return null;
 
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>  
-      {usuaria?.onboardingCompleto ? ( // arriba se crea el contenedor de las pantallas, abajo si es que el onboarding esta completo pasamos al main y sino a la lista de pestañas que se ven ahí 
-        <Stack.Screen name="Main" component={MainTabs} />
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {usuaria?.onboardingCompleto ? (
+        <>
+          <Stack.Screen name="Main" component={MainTabs} />
+          <Stack.Screen name="SymptomRecord" component={SymptomRecordScreen} />
+        </>
       ) : (
         <>
           <Stack.Screen name="Welcome" component={WelcomeScreen} />

@@ -4,7 +4,7 @@ const catalogItemSchema = new mongoose.Schema(
   {
     tipo: {
       type: String,
-      enum: ['alimento', 'deporte'],
+      enum: ['alimento', 'deporte', 'sensacion_comida', 'sensacion_deporte', 'sensacion_sueno'],
       required: true,
     },
     nombre: {
@@ -13,11 +13,21 @@ const catalogItemSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
     },
+    etiqueta: {
+      type: String,
+      required: true,
+      trim: true,
+    },
     categoria: {
       type: String,
       default: 'general',
       trim: true,
       lowercase: true,
+    },
+    polaridad: {
+      type: String,
+      enum: ['positiva', 'negativa', 'neutra'],
+      default: 'neutra',
     },
   },
   {
