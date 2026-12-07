@@ -1,3 +1,4 @@
+
 export type RootStackParamList = {
   Welcome: undefined;
   Login: undefined;
@@ -5,4 +6,12 @@ export type RootStackParamList = {
   ClinicalProfile: undefined;
   OnboardingSymptoms: undefined;
   Main: undefined;
+};
+
+export type MainTabParamList = {
+  Inicio: undefined;
+  'Mi diario': undefined;
+  'Registro de síntomas': undefined;
+  Patrones: undefined;
+  'Mi perfil': undefined;
 };

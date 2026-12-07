@@ -34,9 +34,10 @@ export default function RegisterScreen({ navigation }: Props) {
     try {
       await registrar({ nombre, edad: parseInt(edad, 10), nacionalidad: nacionalidad!, correo, clave });
       navigation.navigate('ClinicalProfile');
-    } catch (e) {
+        } catch (e) {
+          console.log('ERROR AL REGISTRAR:', e);
       setError(
-        e instanceof Error && e.message === 'CORREO_EXISTE'
+        e instanceof Error && e.message.includes('correo')
           ? 'Este correo ya está registrado.'
           : 'No pudimos crear tu cuenta. Intenta de nuevo.'
       );
