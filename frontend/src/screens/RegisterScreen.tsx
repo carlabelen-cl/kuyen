@@ -13,6 +13,9 @@ import { colors, fonts } from '../theme/colors';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
+// Exige al menos 3 caracteres antes del @, al menos 2 en el dominio y extensión válida (ej. ana@correo.com)
+const EMAIL_REGEX = /^[^\s@]{3,}@[^\s@]{2,}\.[a-zA-Z]{2,}$/;
+
 export default function RegisterScreen({ navigation }: Props) {
   const { registrar } = useAuth();
   const [nombre, setNombre] = useState('');
@@ -26,14 +29,35 @@ export default function RegisterScreen({ navigation }: Props) {
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
+  const correoLimpio = correo.trim().toLowerCase();
+  const correoValido = EMAIL_REGEX.test(correoLimpio);
+
+  const edadNumero = parseInt(edad, 10);
+  const edadValida = !Number.isNaN(edadNumero) && edadNumero >= 7 && edadNumero <= 99;
+
   const valido =
-    nombre.trim().length > 0 &&
-    edad.trim().length > 0 &&
-    correo.includes('@') &&
+    nombre.trim().length >= 2 &&
+    edadValida &&
+    correoValido &&
     clave.length >= 8 &&
     aceptoTerminos;
 
+  const manejarCambioEdad = (texto: string) => {
+    const soloDigitos = texto.replace(/[^0-9]/g, '');
+    setEdad(soloDigitos);
+  };
+
   const continuar = async () => {
+    if (!edadValida) {
+      setError('Ingresa una edad válida (solo números entre 7 y 99).');
+      return;
+    }
+
+    if (!correoValido) {
+      setError('Ingresa un correo electrónico válido (ej. nombre@correo.com).');
+      return;
+    }
+
     if (!aceptoTerminos) {
       setError('Debes aceptar los términos y condiciones para crear tu cuenta.');
       return;
@@ -42,7 +66,12 @@ export default function RegisterScreen({ navigation }: Props) {
     setError('');
     setGuardando(true);
     try {
-      await registrar({ nombre, edad: parseInt(edad, 10), correo, clave });
+      await registrar({
+        nombre: nombre.trim(),
+        edad: edadNumero,
+        correo: correoLimpio,
+        clave,
+      });
       navigation.navigate('ClinicalProfile');
     } catch (e) {
       console.log('ERROR AL REGISTRAR:', e);
@@ -63,15 +92,27 @@ export default function RegisterScreen({ navigation }: Props) {
         <Text style={styles.title}>Comencemos por ti</Text>
         <Text style={styles.subtitle}>Crea tu cuenta para empezar a conocerte mejor.</Text>
 
-        <TextField label="Nombre" placeholder="Tu nombre" value={nombre} onChangeText={setNombre} />
+        <TextField
+          label="Nombre"
+          placeholder="Tu nombre"
+          value={nombre}
+          onChangeText={setNombre}
+        />
+
         <TextField
           label="Edad"
           placeholder="Tu edad"
           value={edad}
-          onChangeText={setEdad}
+          onChangeText={manejarCambioEdad}
           keyboardType="number-pad"
           maxLength={2}
+          hint={
+            edad.length > 0 && !edadValida
+              ? 'La edad debe estar entre 7 y 99 años.'
+              : undefined
+          }
         />
+
         <TextField
           label="Correo"
           placeholder="nombre@correo.com"
@@ -79,7 +120,14 @@ export default function RegisterScreen({ navigation }: Props) {
           onChangeText={setCorreo}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoCorrect={false}
+          hint={
+            correo.length > 0 && !correoValido
+              ? 'Ingresa al menos 3 caracteres antes del @ y un dominio válido (ej. ana@correo.com).'
+              : undefined
+          }
         />
+
         <TextField
           label="Contraseña"
           placeholder="Crea una contraseña"
@@ -125,7 +173,7 @@ export default function RegisterScreen({ navigation }: Props) {
 
               <Text style={styles.termItem}>
                 <Text style={styles.termBold}>3. Privacidad y uso anonimizado en estudios médicos: </Text>
-                Tu identidad (nombre, correo electrónico y credenciales) es estrictamente confidencial y nunca será divulgada ni comercializada. Con tu consentimiento, tus registros de síntomas, ciclo y hábitos —junto con datos demográficos generales como rango de edad o nacionalidad, completamente anonimizados y desvinculados de tu identidad— podrán emplearse de forma agregada para investigación científica y estudios médicos orientados a mejorar la comprensión de patologías ginecológicas.
+                Tu identidad (nombre, correo electrónico y credenciales) es estrictamente confidencial y nunca será divulgada ni comercializada. Con tu consentimiento, tus registros de síntomas, ciclo y hábitos (junto con datos demográficos generales como rango de edad o nacionalidad, completamente anonimizados y desvinculados de tu identidad) podrán emplearse de forma agregada para investigación científica y estudios médicos orientados a mejorar la comprensión de patologías ginecológicas.
               </Text>
 
               <Text style={styles.termItem}>

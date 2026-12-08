@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema(
@@ -12,7 +11,12 @@ const userSchema = new mongoose.Schema(
     edad: {
       type: Number,
       required: true,
-      min: 1,
+      min: 7,
+      max: 99,
+      validate: {
+        validator: Number.isInteger,
+        message: 'La edad debe ser un número entero',
+      },
     },
 
     correo: {
@@ -21,6 +25,7 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      match: [/^[^\s@]{3,}@[^\s@]{2,}\.[a-zA-Z]{2,}$/, 'Formato de correo inválido'],
     },
 
     passwordHash: {
