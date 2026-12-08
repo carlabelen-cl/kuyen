@@ -103,15 +103,15 @@ export default function PatternsScreen() {
     }, [cargarPatrones])
   );
 
-  const manejarExportarPDF = async () => {
+  const manejarDescargarPDF = async () => {
     if (!data?.reporteClinico) return;
     setExportando(true);
     setAviso(null);
     try {
-      await exportarReporteMedicoPDF(data.reporteClinico);
+      await exportarReporteMedicoPDF(data.reporteClinico, 'imprimir');
       setAviso({
         tipo: 'ok',
-        texto: 'Reporte médico PDF generado listo para guardar o compartir.',
+        texto: 'Vista nativa de guardado/impresión PDF abierta.',
       });
     } catch (error) {
       setAviso({
@@ -145,7 +145,7 @@ export default function PatternsScreen() {
       <KeyboardAwareScroll contentContainerStyle={styles.content}>
         <Text style={styles.title}>Patrones</Text>
         <Text style={styles.subtitle}>
-          Correlaciones reales detectadas a partir de tu registro diario.
+          Correlaciones reales detectadas en los últimos 30 días de registro.
         </Text>
 
         {/* Tarjeta de progreso / estado de ventana de 14 días */}
@@ -166,7 +166,7 @@ export default function PatternsScreen() {
               </Text>
               <Text style={styles.cardSub}>
                 {data?.listoParaAnalisis
-                  ? 'Ventana de los últimos 30 días evaluada con tus registros.'
+                  ? 'Ventana móvil de los últimos 30 días evaluada con tus registros.'
                   : `Faltan ${data?.diasRestantes ?? minimoDias} día(s) de registro para desbloquear correlaciones confiables.`}
               </Text>
             </View>
@@ -239,7 +239,7 @@ export default function PatternsScreen() {
                         <Text style={styles.metricName}>Estados emocionales más frecuentes</Text>
                         <Text style={styles.metricSub}>
                           {data.emocionalidad.emocionesFrecuentes
-                            .map((e) => `${e.nombre} (${e.dias} d)`)
+                            .map((e) => `${e.nombre} (${e.dias} días)`)
                             .join(' · ')}
                         </Text>
                       </View>
@@ -291,7 +291,7 @@ export default function PatternsScreen() {
                       <View style={{ flex: 1 }}>
                         <Text style={styles.metricName}>{s.nombre}</Text>
                         <Text style={styles.metricSub}>
-                          {s.dias} día(s) · {s.porcentaje}% del período
+                          {s.dias} de {totalDias} días · {s.porcentaje}% de los días registrados
                         </Text>
                       </View>
                       {s.esDolor && s.intensidadPromedio !== null && (
@@ -339,7 +339,7 @@ export default function PatternsScreen() {
                       <Text style={styles.toleratedLabel}>Bien tolerados sin malestar:</Text>
                       <Text style={styles.toleratedText}>
                         {data.alimentosBienTolerados
-                          .map((a) => `${a.etiqueta} (${a.veces}x)`)
+                          .map((a) => `${a.etiqueta} (${a.veces} veces)`)
                           .join(', ')}
                       </Text>
                     </View>
@@ -391,17 +391,17 @@ export default function PatternsScreen() {
           </>
         )}
 
-        {/* Exportación a PDF médico (solo cuando ya hay patrones detectados >= 14 días) */}
-        {data?.listoParaAnalisis && (
+        {/* Exportación a PDF médico usando función nativa de Android */}
+        {totalDias > 0 && (
           <View style={styles.exportSection}>
             <Text style={styles.sectionTitle}>Reporte para consulta médica</Text>
             <Text style={styles.exportSub}>
-              Descarga un documento PDF ordenado con tus síntomas, escala de dolor, emocionalidad, alimentación, sueño y medicación para compartir con tu especialista.
+              Descarga un documento PDF ordenado con tus síntomas, escala de dolor, emocionalidad, alimentación, sueño y medicación para compartir o guardar en tu teléfono.
             </Text>
             <Button
-              title={exportando ? 'Generando PDF...' : 'Exportar reporte médico (PDF)'}
+              title={exportando ? 'Generando PDF...' : 'Descargar reporte médico'}
               disabled={exportando}
-              onPress={manejarExportarPDF}
+              onPress={manejarDescargarPDF}
             />
           </View>
         )}
