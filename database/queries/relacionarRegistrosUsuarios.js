@@ -1,22 +1,19 @@
-
 const path = require('path');
 
-// Cargar variables de entorno.
 require('../../backend/node_modules/dotenv').config({
   path: path.join(__dirname, '../../backend/.env'),
 });
 
 const mongoose = require('../../backend/node_modules/mongoose');
 
-// Agregación para relacionar registros diarios con sus usuarias.
+// Agregación para relacionar registros de síntomas y diario con sus usuarias.
 const relacionarRegistrosUsuarios = async () => {
   try {
     await mongoose.connect(process.env.MONGODB_URI);
-
     console.log('Conectado a MongoDB Atlas');
 
     const resultados = await mongoose.connection
-      .collection('dailyrecords')
+      .collection('symptomrecords')
       .aggregate([
         {
           $lookup: {
@@ -30,13 +27,40 @@ const relacionarRegistrosUsuarios = async () => {
           $unwind: '$usuaria',
         },
         {
+          $lookup: {
+            from: 'diaryrecords',
+            let: { uid: '$userId', f: '$fecha' },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $and: [
+                      { $eq: ['$userId', '$$uid'] },
+                      { $eq: ['$fecha', '$$f'] },
+                    ],
+                  },
+                },
+              },
+            ],
+            as: 'diario',
+          },
+        },
+        {
+          $unwind: {
+            path: '$diario',
+            preserveNullAndEmptyArrays: true,
+          },
+        },
+        {
           $project: {
             _id: 0,
             fecha: 1,
             'usuaria.nombre': 1,
             'usuaria.correo': 1,
-            'registroSintomas.nivelSangrado': 1,
-            'diario.notas': 1,
+            nivelSangrado: 1,
+            sintomas: 1,
+            'diario.estaMenstruando': 1,
+            'diario.notasLista': 1,
           },
         },
         {
@@ -49,7 +73,6 @@ const relacionarRegistrosUsuarios = async () => {
 
     console.log('\nRegistros diarios relacionados con sus usuarias:');
     console.log(JSON.stringify(resultados, null, 2));
-
     console.log(`\nTotal de registros relacionados: ${resultados.length}`);
   } catch (error) {
     console.error('Error al ejecutar la agregación:', error.message);

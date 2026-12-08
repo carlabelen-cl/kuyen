@@ -73,78 +73,79 @@ export type ReporteClinicoData = {
 };
 
 const ETIQUETAS_DIAGNOSTICO: Record<string, string> = {
+  Endometriosis: 'Endometriosis',
+  Adenomiosis: 'Adenomiosis',
+  SOMP: 'Síndrome de Ovario Poliquístico (SOMP)',
   endometriosis: 'Endometriosis',
   adenomiosis: 'Adenomiosis',
-  sop: 'Síndrome de Ovario Poliquístico (SOP)',
-  miomas: 'Miomas uterinos',
-  dismenorrea: 'Dismenorrea primaria / secundaria',
-  tdpm: 'Trastorno Disfórico Premenstrual (TDPM)',
-  'en-estudio': 'En estudio diagnóstico',
-  ninguno: 'Sin diagnóstico declarado',
+  somp: 'Síndrome de Ovario Poliquístico (SOMP)',
+  sop: 'Síndrome de Ovario Poliquístico (SOMP)',
 };
 
-const escapar = (txt: string) =>
-  txt
+const escapar = (txt: unknown) =>
+  String(txt ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 
 export async function exportarReporteMedicoPDF(reporte: ReporteClinicoData) {
-  const fechaEmision = new Date(reporte.generadoEn).toLocaleDateString('es-CL', {
+  const fechaEmision = new Date(reporte.generadoEn || Date.now()).toLocaleDateString('es-CL', {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
   });
 
+  const listaDiagnosticos = reporte.usuaria?.diagnosticos ?? [];
   const diagnosticosTexto =
-    reporte.usuaria.diagnosticos.length > 0
-      ? reporte.usuaria.diagnosticos
-          .map((d) => ETIQUETAS_DIAGNOSTICO[d] || d)
-          .join(', ')
+    listaDiagnosticos.length > 0
+      ? listaDiagnosticos.map((d) => ETIQUETAS_DIAGNOSTICO[d] || d).join(', ')
       : 'No especificado';
 
+  const listaMeds = reporte.usuaria?.medicamentosHabituales ?? [];
   const medicamentosTexto =
-    reporte.usuaria.medicamentosHabituales.length > 0
-      ? reporte.usuaria.medicamentosHabituales.join(', ')
-      : 'Ninguno declarado';
+    listaMeds.length > 0 ? listaMeds.join(', ') : 'Ninguno declarado';
 
-  const filasSintomas = reporte.topSintomas.length
+  const filasSintomas = (reporte.topSintomas ?? []).length
     ? reporte.topSintomas
         .map(
           (s) => `
         <tr>
           <td>${escapar(s.nombre)}</td>
           <td>${s.dias} día(s) (${s.porcentaje}%)</td>
-          <td>${s.esDolor && s.intensidadPromedio !== null ? `${s.intensidadPromedio}/10 (máx. ${s.intensidadMax}/10)` : 'No aplica'}</td>
+          <td>${
+            s.esDolor && s.intensidadPromedio !== null
+              ? `${s.intensidadPromedio}/10 (máx. ${s.intensidadMax}/10)`
+              : 'No aplica'
+          }</td>
         </tr>`
         )
         .join('')
     : `<tr><td colspan="3" style="color:#6E5A63;">Sin síntomas registrados en este período.</td></tr>`;
 
-  const filasAlimentos = reporte.alimentosConMalestar.length
+  const filasAlimentos = (reporte.alimentosConMalestar ?? []).length
     ? reporte.alimentosConMalestar
         .map(
           (a) => `
         <tr>
           <td>${escapar(a.etiqueta)}</td>
           <td>${a.conMalestar} de ${a.veces} veces (${a.tasaMalestar}%)</td>
-          <td>${escapar(a.sensacionesFrecuentes.join(', ') || 'Malestar general')}</td>
+          <td>${escapar((a.sensacionesFrecuentes ?? []).join(', ') || 'Malestar general')}</td>
         </tr>`
         )
         .join('')
     : `<tr><td colspan="3" style="color:#6E5A63;">No se detectaron alimentos recurrentes asociados a malestar.</td></tr>`;
 
-  const filasBitacora = reporte.bitacoraReciente.length
+  const filasBitacora = (reporte.bitacoraReciente ?? []).length
     ? reporte.bitacoraReciente
         .map(
           (b) => `
         <tr>
           <td><strong>${escapar(b.fecha)}</strong></td>
           <td>${escapar(b.sangrado)}</td>
-          <td>${escapar([...b.dolores, ...b.sintomas].join(', ') || '—')}</td>
-          <td>${escapar((b.emociones || []).join(', ') || '—')}</td>
+          <td>${escapar([...(b.dolores ?? []), ...(b.sintomas ?? [])].join(', ') || '—')}</td>
+          <td>${escapar((b.emociones ?? []).join(', ') || '—')}</td>
           <td>${b.suenoHoras ? `${b.suenoHoras} h` : '—'}</td>
-          <td>${escapar(b.medicamentos.join(', ') || '—')}</td>
+          <td>${escapar((b.medicamentos ?? []).join(', ') || '—')}</td>
         </tr>`
         )
         .join('')
@@ -284,26 +285,31 @@ export async function exportarReporteMedicoPDF(reporte: ReporteClinicoData) {
   </div>
 
   <div class="patient-box">
-    <p><strong>Paciente:</strong> ${escapar(reporte.usuaria.nombre)}</p>
+    <p><strong>Paciente:</strong> ${escapar(reporte.usuaria?.nombre || 'Usuaria')}</p>
     <p><strong>Condiciones / Diagnósticos declarados:</strong> ${escapar(diagnosticosTexto)}</p>
     <p><strong>Medicación habitual declarada:</strong> ${escapar(medicamentosTexto)}</p>
   </div>
 
   <div class="kpi-grid">
     <div class="kpi">
-      <div class="kpi-val">${reporte.resumenGeneral.totalDiasRegistrados} días</div>
+      <div class="kpi-val">${reporte.resumenGeneral?.totalDiasRegistrados ?? 0} días</div>
       <div class="kpi-lbl">Días con registro</div>
     </div>
     <div class="kpi">
-      <div class="kpi-val">${reporte.resumenGeneral.diasConSangrado} días</div>
+      <div class="kpi-val">${reporte.resumenGeneral?.diasConSangrado ?? 0} días</div>
       <div class="kpi-lbl">Días con sangrado</div>
     </div>
     <div class="kpi">
-      <div class="kpi-val">${reporte.resumenGeneral.promedioHorasSueno !== null ? `${reporte.resumenGeneral.promedioHorasSueno} h` : '—'}</div>
+      <div class="kpi-val">${
+        reporte.resumenGeneral?.promedioHorasSueno !== null &&
+        reporte.resumenGeneral?.promedioHorasSueno !== undefined
+          ? `${reporte.resumenGeneral.promedioHorasSueno} h`
+          : '—'
+      }</div>
       <div class="kpi-lbl">Promedio de sueño</div>
     </div>
     <div class="kpi">
-      <div class="kpi-val">${reporte.resumenGeneral.diasConActividad} días</div>
+      <div class="kpi-val">${reporte.resumenGeneral?.diasConActividad ?? 0} días</div>
       <div class="kpi-lbl">Con actividad física</div>
     </div>
   </div>
@@ -340,17 +346,17 @@ export async function exportarReporteMedicoPDF(reporte: ReporteClinicoData) {
   <div class="notes-box">
     <p><strong>Emocionalidad y umbral de dolor:</strong> ${escapar(textoEmocionalidad)}</p>
     <p><strong>Sueño y dolor:</strong> ${
-      reporte.sueno.dolorTrasPocoSueno !== null && reporte.sueno.dolorTrasBuenSueno !== null
+      reporte.sueno?.dolorTrasPocoSueno !== null && reporte.sueno?.dolorTrasBuenSueno !== null
         ? `Dolor promedio de ${reporte.sueno.dolorTrasPocoSueno}/10 tras dormir menos de 6.5 h frente a ${reporte.sueno.dolorTrasBuenSueno}/10 con ≥ 6.5 h de descanso.`
         : 'Datos insuficientes para comparar bloques de sueño.'
     }</p>
     <p><strong>Actividad física:</strong> ${
-      reporte.actividad.dolorConEjercicio !== null
+      reporte.actividad?.dolorConEjercicio !== null
         ? `Dolor promedio de ${reporte.actividad.dolorConEjercicio}/10 en días con actividad física frente a ${reporte.actividad.dolorSinEjercicio ?? 0}/10 en días sin actividad.`
         : 'Sin actividad física registrada en el período.'
     }</p>
     <p><strong>Ciclo y sangrado:</strong> ${
-      reporte.ciclo.dolorEnSangrado !== null
+      reporte.ciclo?.dolorEnSangrado !== null
         ? `Dolor promedio de ${reporte.ciclo.dolorEnSangrado}/10 durante días con sangrado frente a ${reporte.ciclo.dolorFueraSangrado ?? 0}/10 fuera del sangrado.`
         : 'Sin días de sangrado registrados en el período.'
     }</p>

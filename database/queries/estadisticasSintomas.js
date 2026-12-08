@@ -1,4 +1,3 @@
-
 const path = require('path');
 
 require('../../backend/node_modules/dotenv').config({
@@ -10,34 +9,26 @@ const mongoose = require('../../backend/node_modules/mongoose');
 const obtenerEstadisticasSintomas = async () => {
   try {
     await mongoose.connect(process.env.MONGODB_URI);
-
     console.log('Conectado a MongoDB Atlas');
 
     const resultados = await mongoose.connection
-      .collection('dailyrecords')
+      .collection('symptomrecords')
       .aggregate([
-        // Seleccionar registros que tengan síntomas.
         {
           $match: {
-            'registroSintomas.sintomas.0': { $exists: true },
+            'sintomas.0': { $exists: true },
           },
         },
-
-        // Separar los síntomas de cada registro.
         {
-          $unwind: '$registroSintomas.sintomas',
+          $unwind: '$sintomas',
         },
-
-        // Agrupar por síntoma y contar sus apariciones.
         {
           $group: {
-            _id: '$registroSintomas.sintomas',
+            _id: '$sintomas',
             cantidad: { $sum: 1 },
             usuarias: { $addToSet: '$userId' },
           },
         },
-
-        // Preparar los resultados.
         {
           $project: {
             _id: 0,
@@ -46,8 +37,6 @@ const obtenerEstadisticasSintomas = async () => {
             cantidadUsuarias: { $size: '$usuarias' },
           },
         },
-
-        // Ordenar de mayor a menor frecuencia.
         {
           $sort: {
             cantidad: -1,
@@ -58,7 +47,6 @@ const obtenerEstadisticasSintomas = async () => {
 
     console.log('\nEstadísticas de síntomas:');
     console.log(JSON.stringify(resultados, null, 2));
-
   } catch (error) {
     console.error('Error al obtener estadísticas:', error.message);
   } finally {

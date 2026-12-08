@@ -1,4 +1,3 @@
-
 const path = require('path');
 
 require('../../backend/node_modules/dotenv').config({
@@ -8,7 +7,8 @@ require('../../backend/node_modules/dotenv').config({
 const mongoose = require('../../backend/node_modules/mongoose');
 
 const User = require('../../backend/src/models/User');
-const DailyRecord = require('../../backend/src/models/DailyRecord');
+const SymptomRecord = require('../../backend/src/models/SymptomRecord');
+const DiaryRecord = require('../../backend/src/models/DiaryRecord');
 
 const ejecutarCRUD = async () => {
   let usuario;
@@ -16,10 +16,8 @@ const ejecutarCRUD = async () => {
 
   try {
     await mongoose.connect(process.env.MONGODB_URI);
-
     console.log('Conectado a MongoDB Atlas');
 
-    // Buscar una usuaria de prueba.
     usuario = await User.findOne({
       correo: 'demo.kuyen01@example.com',
     });
@@ -28,55 +26,57 @@ const ejecutarCRUD = async () => {
       throw new Error('No se encontró la usuaria de prueba.');
     }
 
-    // 1. CREATE: crear un registro diario.
-    const nuevoRegistro = await DailyRecord.create({
+    // 1. CREATE: crear registros en SymptomRecord y DiaryRecord
+    const nuevoSintomaReg = await SymptomRecord.create({
       userId: usuario._id,
       fecha: fechaPrueba,
-      registroSintomas: {
-        dolores: [
-          {
-            sintomaId: 'dolor-pelvico',
-            intensidad: 5,
-          },
-        ],
-        nivelSangrado: 'leve',
-        sintomas: ['dolor-pelvico'],
-      },
-      diario: {
-        estaMenstruando: true,
-        notas: 'Registro creado para probar operaciones CRUD.',
-      },
+      nivelSangrado: 'leve',
+      dolores: [{ sintomaId: 'dolor-pelvico', intensidad: 5 }],
+      sintomas: ['dolor-pelvico'],
     });
 
-    console.log('\n1. CREATE: registro creado');
-    console.log(nuevoRegistro._id.toString());
+    const nuevoDiarioReg = await DiaryRecord.create({
+      userId: usuario._id,
+      fecha: fechaPrueba,
+      estaMenstruando: true,
+      notasLista: [
+        {
+          texto: 'Registro creado para probar operaciones CRUD.',
+          creadaEn: new Date(),
+        },
+      ],
+    });
 
-    // 2. READ: consultar los registros de la usuaria.
-    const registros = await DailyRecord.find({
+    console.log('\n1. CREATE: registros creados');
+    console.log('SymptomRecord:', nuevoSintomaReg._id.toString());
+    console.log('DiaryRecord:', nuevoDiarioReg._id.toString());
+
+    // 2. READ: consultar los registros de la usuaria
+    const registros = await SymptomRecord.find({
       userId: usuario._id,
     }).sort({ fecha: -1 });
 
-    console.log('\n2. READ: registros de la usuaria');
+    console.log('\n2. READ: registros de síntomas de la usuaria');
     console.log(`Total encontrado: ${registros.length}`);
 
-    // 3. READ: consultar un registro específico.
-    const registroEncontrado = await DailyRecord.findOne({
-      _id: nuevoRegistro._id,
+    // 3. READ: consultar un registro específico
+    const registroEncontrado = await DiaryRecord.findOne({
+      _id: nuevoDiarioReg._id,
       userId: usuario._id,
     });
 
-    console.log('\n3. READ: registro específico');
+    console.log('\n3. READ: registro de diario específico');
     console.log(registroEncontrado._id.toString());
 
-    // 4. UPDATE: modificar el registro.
-    const registroActualizado = await DailyRecord.findOneAndUpdate(
+    // 4. UPDATE: modificar el registro
+    const registroActualizado = await DiaryRecord.findOneAndUpdate(
       {
-        _id: nuevoRegistro._id,
+        _id: nuevoDiarioReg._id,
         userId: usuario._id,
       },
       {
         $set: {
-          'diario.notas': 'Registro actualizado correctamente.',
+          'notasLista.0.texto': 'Registro actualizado correctamente.',
         },
       },
       {
@@ -86,32 +86,32 @@ const ejecutarCRUD = async () => {
     );
 
     console.log('\n4. UPDATE: registro actualizado');
-    console.log(registroActualizado.diario.notas);
+    console.log(registroActualizado.notasLista[0].texto);
 
-    // 5. DELETE: eliminar el registro de prueba.
-    const registroEliminado = await DailyRecord.findOneAndDelete({
-      _id: nuevoRegistro._id,
+    // 5. DELETE: eliminar los registros de prueba
+    const sintomaEliminado = await SymptomRecord.findOneAndDelete({
+      _id: nuevoSintomaReg._id,
       userId: usuario._id,
     });
 
-    console.log('\n5. DELETE: registro eliminado');
-    console.log(
-      registroEliminado
-        ? 'Eliminación exitosa'
-        : 'No se encontró el registro'
-    );
+    const diarioEliminado = await DiaryRecord.findOneAndDelete({
+      _id: nuevoDiarioReg._id,
+      userId: usuario._id,
+    });
 
+    console.log('\n5. DELETE: registros eliminados');
+    console.log(
+      sintomaEliminado && diarioEliminado
+        ? 'Eliminación exitosa'
+        : 'No se encontraron los registros'
+    );
   } catch (error) {
     console.error('\nError al ejecutar las operaciones CRUD:', error.message);
   } finally {
-    // Evitar dejar el registro de prueba en la base de datos.
     if (usuario) {
-      await DailyRecord.deleteOne({
-        userId: usuario._id,
-        fecha: fechaPrueba,
-      });
+      await SymptomRecord.deleteOne({ userId: usuario._id, fecha: fechaPrueba });
+      await DiaryRecord.deleteOne({ userId: usuario._id, fecha: fechaPrueba });
     }
-
     await mongoose.disconnect();
   }
 };

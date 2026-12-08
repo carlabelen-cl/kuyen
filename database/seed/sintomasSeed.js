@@ -152,7 +152,7 @@ const categorias = [
       ['palpitaciones', 'Palpitaciones'],
     ],
   },
-  {
+    {
     id: 'intima',
     titulo: 'Salud íntima',
     icono: 'heart-outline',
@@ -162,6 +162,7 @@ const categorias = [
       ['sangrado-relaciones', 'Sangrado después de relaciones'],
       ['libido-baja', 'Libido baja'],
       ['sequedad', 'Sequedad vaginal'],
+      ['flujo-alterado', 'Cambios en el flujo vaginal'],
       ['picazon-irritacion', 'Picazón o irritación'],
     ],
   },

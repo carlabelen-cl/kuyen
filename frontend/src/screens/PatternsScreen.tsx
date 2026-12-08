@@ -391,8 +391,8 @@ export default function PatternsScreen() {
           </>
         )}
 
-        {/* Exportación a PDF médico (disponible desde el primer registro) */}
-        {totalDias > 0 && (
+        {/* Exportación a PDF médico (solo cuando ya hay patrones detectados >= 14 días) */}
+        {data?.listoParaAnalisis && (
           <View style={styles.exportSection}>
             <Text style={styles.sectionTitle}>Reporte para consulta médica</Text>
             <Text style={styles.exportSub}>

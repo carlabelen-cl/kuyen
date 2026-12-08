@@ -1,13 +1,17 @@
 import { useCallback, useMemo, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RootStackParamList } from '../navigation/types';
 import KeyboardAwareScroll from '../components/KeyboardAwareScroll';
 import Button from '../components/Button';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
 import { colors, fonts } from '../theme/colors';
+
+type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type MatrizFila = {
   factor: string;
@@ -16,7 +20,7 @@ type MatrizFila = {
 };
 
 export default function HomeScreen() {
-  const navigation = useNavigation<any>();
+  const navigation = useNavigation<Nav>();
   const { usuaria } = useAuth();
 
   const [cargandoMatriz, setCargandoMatriz] = useState(true);
@@ -44,7 +48,7 @@ export default function HomeScreen() {
     }, [cargarResumenPatrones])
   );
 
-  const primerNombre = (usuaria?.nombre || 'Bienvenida').split(' ')[0];
+  const primerNombre = (usuaria?.nombre || 'Bienvenida').trim().split(' ')[0];
 
   const hoy = useMemo(() => {
     const raw = new Date().toLocaleDateString('es-CL', {
@@ -58,20 +62,19 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <KeyboardAwareScroll contentContainerStyle={styles.content}>
+        {/* Saludo */}
         <View style={styles.topRow}>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.date}>{hoy}</Text>
             <Text style={styles.greeting}>Hola, {primerNombre}</Text>
+            <Text style={styles.sub}>Un día a la vez, contigo.</Text>
           </View>
-          <Pressable
-            onPress={() => navigation.navigate('Settings')}
-            style={styles.iconBtn}
-            hitSlop={10}
-          >
-            <Ionicons name="settings-outline" size={22} color={colors.text} />
-          </Pressable>
+          <View style={styles.moon}>
+            <Ionicons name="moon" size={24} color={colors.primary} />
+          </View>
         </View>
 
+        {/* Tarjeta de acción principal */}
         <View style={styles.heroCard}>
           <View style={styles.badge}>
             <Text style={styles.badgeText}>TU SEGUIMIENTO DE HOY</Text>
@@ -86,6 +89,7 @@ export default function HomeScreen() {
           />
         </View>
 
+        {/* Matriz de correlación */}
         <Text style={styles.sectionTitle}>Matriz de correlación</Text>
         <Text style={styles.sectionSub}>
           Relación observada entre tus hábitos y tus síntomas en los últimos 30 días.
@@ -150,14 +154,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.muted,
   },
-  greeting: { fontFamily: fonts.heading, fontSize: 28, color: colors.text, marginTop: 2 },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+  greeting: {
+    fontFamily: fonts.heading,
+    fontSize: 28,
+    color: colors.text,
+    marginTop: 2,
+  },
+  sub: {
+    fontFamily: fonts.body,
+    fontSize: 15,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  moon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -15,9 +15,13 @@ const normalizarFecha = (fecha) => {
 };
 
 const esFechaFutura = (fechaISO) => {
-  const ahora = new Date();
-  const hoy = `${ahora.getUTCFullYear()}-${String(ahora.getUTCMonth() + 1).padStart(2, '0')}-${String(ahora.getUTCDate()).padStart(2, '0')}`;
-  return fechaISO > hoy;
+  const hoyChile = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santiago',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  return fechaISO > hoyChile;
 };
 
 // Crear o actualizar el registro de "Mi diario" para una fecha
