@@ -8,269 +8,217 @@ const mongoose = require('../../backend/node_modules/mongoose');
 const bcrypt = require('../../backend/node_modules/bcryptjs');
 
 const User = require('../../backend/src/models/User');
-const SymptomRecord = require('../../backend/src/models/SymptomRecord');
 const DiaryRecord = require('../../backend/src/models/DiaryRecord');
+const SymptomRecord = require('../../backend/src/models/SymptomRecord');
 
 const CORREO_DEMO = 'camila.demo@kuyen.cl';
-const CLAVE_DEMO = 'Kuyen2026!';
+const CLAVE_DEMO = 'KuyenDemo2026!';
 
 const fechaHaceDiasUTC = (diasAtras) => {
-  const hoyChile = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Santiago',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-
-  const base = new Date(`${hoyChile}T00:00:00.000Z`);
-  base.setUTCDate(base.getUTCDate() - diasAtras);
-  return base;
+  const ahora = new Date();
+  const y = ahora.getUTCFullYear();
+  const m = ahora.getUTCMonth();
+  const d = ahora.getUTCDate() - diasAtras;
+  return new Date(Date.UTC(y, m, d, 0, 0, 0, 0));
 };
 
-const poblar30DiasDemo = async () => {
+async function seed30Dias() {
   try {
+    if (!process.env.MONGODB_URI) {
+      throw new Error('Falta MONGODB_URI en backend/.env');
+    }
+
     await mongoose.connect(process.env.MONGODB_URI);
-    console.log('Conectado a MongoDB Atlas\n');
+    console.log('Conectado a MongoDB Atlas...');
 
-    // 1. Crear o actualizar la usuaria demo con los campos exactos del esquema User.js
-    const passwordHash = await bcrypt.hash(CLAVE_DEMO, 10);
-
-    const usuaria = await User.findOneAndUpdate(
-      { correo: CORREO_DEMO },
-      {
-        $set: {
-          nombre: 'Camila Valdés',
-          edad: 28,
-          correo: CORREO_DEMO,
-          passwordHash,
-          perfilClinico: {
-            diagnosticos: ['Adenomiosis', 'Endometriosis'],
-            etapa: 'En estudio médico',
-            antiguedad: '3 a 5 años',
-            sintomas: [
-              'dolor-pelvico',
-              'colicos-intensos',
-              'dolor-lumbar',
-              'migrana-aura',
-              'hinchazon-abdominal',
-              'fatiga-extrema',
-              'bochornos',
-            ],
-            onboardingCompleto: true,
-          },
+    let usuaria = await User.findOne({ correo: CORREO_DEMO });
+    if (!usuaria) {
+      const claveHasheada = await bcrypt.hash(CLAVE_DEMO, 10);
+      usuaria = await User.create({
+        nombre: 'Camila Rojas',
+        correo: CORREO_DEMO,
+        clave: claveHasheada,
+        edad: 29,
+        perfilClinico: {
+          diagnosticos: ['Endometriosis', 'Adenomiosis'],
+          etapa: 'Diagnóstico confirmado',
+          antiguedad: 'Más de 2 años',
+          sintomas: ['colicos', 'dolor-pelvico', 'migrana', 'fatiga', 'hinchazon'],
+          onboardingCompleto: true,
         },
-        $unset: {
-          clave: 1,
-          diagnosticos: 1,
-          etapa: 1,
-          antiguedad: 1,
-          sintomas: 1,
-          onboardingCompleto: 1,
-        },
-      },
-      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
-    );
-    console.log(`Usuaria demo lista: ${usuaria.nombre} (${CORREO_DEMO})`);
+      });
+      console.log(`Usuaria demo creada: ${CORREO_DEMO}`);
+    } else {
+      console.log(`Usuaria demo encontrada: ${CORREO_DEMO}`);
+    }
 
-    // Limpiar registros previos solo de esta usuaria demo para evitar duplicados
-    await SymptomRecord.deleteMany({ userId: usuaria._id });
-    await DiaryRecord.deleteMany({ userId: usuaria._id });
+    const userId = usuaria._id;
 
-    const registrosSintomas = [];
-    const registrosDiario = [];
+    await Promise.all([
+      DiaryRecord.deleteMany({ userId }),
+      SymptomRecord.deleteMany({ userId }),
+    ]);
 
-    // 2. Generar 30 días consecutivos (desde hace 29 días hasta hoy = 30 días)
+    const diarios = [];
+    const sintomasRegs = [];
+
     for (let i = 29; i >= 0; i--) {
-      const diaCiclo = 30 - i; // Día 1 al 30
       const fecha = fechaHaceDiasUTC(i);
+      const diaCiclo = (30 - i) % 28 || 28;
 
-      // Fases realistas del mes
-      const esMenstruacion = diaCiclo >= 1 && diaCiclo <= 5;
-      const esPrimerDia = diaCiclo === 1;
+      const enMenstruacion = diaCiclo >= 1 && diaCiclo <= 5;
+      const esDia1O2 = diaCiclo === 1 || diaCiclo === 2;
+      const esPremenstrual = diaCiclo >= 24 && diaCiclo <= 28;
       const esOvulacion = diaCiclo >= 13 && diaCiclo <= 15;
-      const esSobrecargaEmocional =
-        (diaCiclo >= 8 && diaCiclo <= 11) || (diaCiclo >= 23 && diaCiclo <= 26);
-      const esBienestarEmocional =
-        (diaCiclo >= 6 && diaCiclo <= 7) ||
-        (diaCiclo >= 16 && diaCiclo <= 21) ||
-        diaCiclo === 29;
 
-      // Sangrado
       let nivelSangrado = 'ninguno';
       if (diaCiclo === 1 || diaCiclo === 2) nivelSangrado = 'intenso';
       else if (diaCiclo === 3 || diaCiclo === 4) nivelSangrado = 'moderado';
       else if (diaCiclo === 5) nivelSangrado = 'leve';
 
-      // Dolores y síntomas del día
       const dolores = [];
       const sintomas = [];
 
-      if (esPrimerDia) {
-        dolores.push(
-          { sintomaId: 'migrana-aura', intensidad: 8 },
-          { sintomaId: 'dolor-pelvico', intensidad: 8 },
-          { sintomaId: 'dolor-lumbar', intensidad: 7 }
-        );
-        sintomas.push(
-          'migrana-aura',
-          'dolor-pelvico',
-          'colicos-intensos',
-          'dolor-lumbar',
-          'nauseas',
-          'fatiga-extrema',
-          'bochornos'
-        );
-      } else if (esMenstruacion) {
-        const intPelv = diaCiclo <= 3 ? 7 : 5;
-        dolores.push(
-          { sintomaId: 'dolor-pelvico', intensidad: intPelv },
-          { sintomaId: 'dolor-lumbar', intensidad: intPelv - 1 }
-        );
-        sintomas.push(
-          'dolor-pelvico',
-          'dolor-lumbar',
-          'hinchazon-abdominal',
-          'fatiga-extrema'
-        );
-        if (diaCiclo === 2 || diaCiclo === 3) {
-          sintomas.push('dolor-piernas', 'bochornos');
-        }
+      if (esDia1O2) {
+        dolores.push({ sintomaId: 'colicos', intensidad: 8 });
+        dolores.push({ sintomaId: 'dolor-espalda-baja', intensidad: 7 });
+        dolores.push({ sintomaId: 'migrana', intensidad: 7 });
+        sintomas.push('colicos', 'dolor-espalda-baja', 'migrana', 'fatiga', 'nauseas');
+      } else if (enMenstruacion) {
+        dolores.push({ sintomaId: 'colicos', intensidad: 5 });
+        sintomas.push('colicos', 'fatiga', 'hinchazon');
+      } else if (esPremenstrual) {
+        dolores.push({ sintomaId: 'dolor-pelvico', intensidad: 4 });
+        sintomas.push('dolor-pelvico', 'hinchazon', 'calores-sudor', 'fatiga');
       } else if (esOvulacion) {
-        dolores.push(
-          { sintomaId: 'dolor-ovulacion', intensidad: 6 },
-          { sintomaId: 'dolor-pelvico', intensidad: 5 }
-        );
-        sintomas.push('dolor-ovulacion', 'dolor-pelvico', 'hinchazon-abdominal', 'sensibilidad-senos');
-      } else if (esSobrecargaEmocional) {
-        dolores.push({ sintomaId: 'dolor-pelvico', intensidad: 5 });
-        sintomas.push('dolor-pelvico', 'hinchazon-abdominal', 'niebla-mental', 'bochornos');
-        if (diaCiclo === 9 || diaCiclo === 24) {
-          sintomas.push('nauseas', 'fatiga-extrema');
-        }
-      } else if (esBienestarEmocional) {
-        if (diaCiclo % 3 === 0) {
-          dolores.push({ sintomaId: 'dolor-pelvico', intensidad: 2 });
-          sintomas.push('dolor-pelvico');
-        }
-      } else {
-        dolores.push({ sintomaId: 'dolor-lumbar', intensidad: 3 });
-        sintomas.push('dolor-lumbar', 'hinchazon-abdominal');
+        dolores.push({ sintomaId: 'dolor-pelvico', intensidad: 3 });
+        sintomas.push('dolor-pelvico');
       }
 
-      // Comidas del día con ingredientes reales y sensaciones posteriores
       const comidas = [];
+      const diaConLacteo = i % 3 === 0;
+      const diaConCafe = i % 4 === 0;
 
-      if (esSobrecargaEmocional || esMenstruacion) {
+      if (diaConLacteo) {
         comidas.push({
           momento: 'desayuno',
-          ingredientes: ['café', 'leche entera', 'pan de molde blanco'],
-          sensacionDespues: ['Hinchazón abdominal', 'Pesadez', 'Náuseas'],
-          registradoEn: fecha,
+          ingredientes: ['leche entera', 'pan blanco', 'queso'],
+          sensacionDespues: ['Hinchazón', 'Pesadez', 'Gases'],
         });
-        comidas.push({
-          momento: 'almuerzo',
-          ingredientes: ['arroz blanco', 'pechuga de pollo', 'zapallo italiano'],
-          sensacionDespues: ['Sin molestias', 'Ligera'],
-          registradoEn: fecha,
-        });
-        if (diaCiclo % 2 === 0) {
-          comidas.push({
-            momento: 'once',
-            ingredientes: ['queso mantecoso', 'pan integral'],
-            sensacionDespues: ['Hinchazón abdominal', 'Acidez o reflujo'],
-            registradoEn: fecha,
-          });
-        }
       } else {
         comidas.push({
           momento: 'desayuno',
-          ingredientes: ['avena', 'semillas de linaza', 'plátano', 'infusión de manzanilla'],
-          sensacionDespues: ['Con energía', 'Digestión ligera', 'Sin molestias'],
-          registradoEn: fecha,
+          ingredientes: ['avena', 'plátano', 'linaza'],
+          sensacionDespues: ['Energía', 'Digestión ligera', 'Bien'],
         });
+      }
+
+      if (diaConCafe && (esPremenstrual || enMenstruacion)) {
+        comidas.push({
+          momento: 'once',
+          ingredientes: ['café', 'chocolate'],
+          sensacionDespues: ['Acidez', 'Malestar', 'Náuseas'],
+        });
+      } else {
         comidas.push({
           momento: 'almuerzo',
-          ingredientes: ['salmón', 'quínoa', 'palta', 'espinaca'],
-          sensacionDespues: ['Con energía', 'Saciada'],
-          registradoEn: fecha,
+          ingredientes: ['arroz', 'pollo', 'zapallo', 'palta'],
+          sensacionDespues: ['Satisfecha', 'Confort'],
         });
+      }
+
+      if (esDia1O2) {
         comidas.push({
           momento: 'cena',
-          ingredientes: ['huevo', 'pan de masa madre', 'té de menta'],
-          sensacionDespues: ['Ligera', 'Sin molestias'],
-          registradoEn: fecha,
+          ingredientes: ['manzanilla', 'arroz'],
+          sensacionDespues: ['Alivio', 'Digestión ligera'],
         });
       }
 
-      // Actividad física
       const actividadesFisicas = [];
-      if (!esPrimerDia && (diaCiclo % 2 === 0 || esBienestarEmocional)) {
-        if (esMenstruacion || esSobrecargaEmocional) {
+      if (!esDia1O2 && i % 2 === 0) {
+        if (enMenstruacion || esPremenstrual) {
           actividadesFisicas.push({
-            nombre: 'yoga suave',
-            categoria: 'bajo-impacto',
+            nombre: 'yoga',
+            categoria: 'mente y cuerpo',
             intensidad: 'leve',
-            sensacionDespues: ['Alivio de dolor', 'Relajada'],
-            registradoEn: fecha,
+            sensacionDespues: ['Alivio', 'Calma'],
           });
         } else {
           actividadesFisicas.push({
-            nombre: diaCiclo % 4 === 0 ? 'pilates' : 'caminata',
-            categoria: 'bajo-impacto',
+            nombre: 'caminata suave',
+            categoria: 'cardio',
             intensidad: 'moderada',
-            sensacionDespues: ['Con energía', 'Alivio de dolor'],
-            registradoEn: fecha,
+            sensacionDespues: ['Energía', 'Activa'],
           });
         }
       }
 
-      // Sueño (noche + siesta ocasional)
-      const horasNoche = esPrimerDia || esSobrecargaEmocional ? 5.5 : esBienestarEmocional ? 8.0 : 7.0;
-      const calidadSueno =
-        horasNoche < 6 ? 'malo' : horasNoche >= 8 ? 'excelente' : 'bueno';
+      const duermePoco = esDia1O2 || i % 5 === 0;
+      const horasSueno = duermePoco ? 5.5 : 7.5;
+      const calidadSueno = duermePoco ? 'malo' : 'bueno';
 
-      const suenoBloques = [
-        {
-          tipo: 'noche',
-          horas: horasNoche,
-          calidad: calidadSueno,
-          sensacionDespues: horasNoche < 6 ? ['Cansada al despertar'] : ['Descansada'],
-          registradoEn: fecha,
-        },
-      ];
-
-      let horasTotales = horasNoche;
-      if (esMenstruacion && diaCiclo <= 3) {
-        suenoBloques.push({
-          tipo: 'siesta',
-          horas: 1.0,
-          calidad: 'regular',
-          sensacionDespues: ['Alivio leve'],
-          registradoEn: fecha,
-        });
-        horasTotales += 1.0;
-      }
-
-      // Emocionalidad y nivel de estrés
-      let emociones = ['Calma'];
+      let emociones = ['Calma', 'Tranquila'];
       let nivelEstres = 2;
 
-      if (esPrimerDia) {
+      if (esDia1O2) {
         emociones = ['Agotada', 'Sensible'];
         nivelEstres = 4;
-      } else if (esSobrecargaEmocional) {
-        emociones = ['Ansiosa', 'Abrumada', 'Niebla mental'];
+      } else if (esPremenstrual) {
+        emociones = ['Irritable', 'Ansiosa'];
         nivelEstres = 4;
-      } else if (esBienestarEmocional) {
-        emociones = ['Calma', 'Feliz', 'Motivada'];
+      } else if (i % 6 === 0) {
+        emociones = ['Abrumada', 'Niebla mental'];
+        nivelEstres = 5;
+      } else if (i % 3 === 0) {
+        emociones = ['Motivada', 'Agradecida'];
         nivelEstres = 1;
-      } else if (esMenstruacion) {
-        emociones = ['Cansada', 'Sensible'];
-        nivelEstres = 3;
       }
 
-      registrosSintomas.push({
-        userId: usuaria._id,
+      const medicamentos = [];
+      if (esDia1O2) {
+        medicamentos.push(
+          { nombre: 'Ácido mefenámico', dosis: '500 mg', cantidad: 1, unidad: 'comprimido', tomado: true },
+          { nombre: 'Paracetamol', dosis: '1 g', cantidad: 1, unidad: 'comprimido', tomado: true }
+        );
+      } else {
+        medicamentos.push({
+          nombre: 'Dienogest',
+          dosis: '2 mg',
+          cantidad: 1,
+          unidad: 'comprimido',
+          tomado: true,
+        });
+      }
+
+      const notasLista = [];
+      if (diaCiclo === 1) {
+        notasLista.push({
+          texto: 'Inicio del ciclo con migraña intensa, náuseas y cólicos fuertes desde la mañana.',
+          creadaEn: fecha,
+        });
+      } else if (diaConLacteo && i % 6 === 0) {
+        notasLista.push({
+          texto: 'Noté bastante hinchazón y pesadez abdominal después del desayuno con lácteos.',
+          creadaEn: fecha,
+        });
+      } else if (diaCiclo === 10) {
+        notasLista.push({
+          texto: 'Buen nivel de energía tras dormir 7.5 horas y hacer caminata suave.',
+          creadaEn: fecha,
+        });
+      }
+
+      diarios.push({
+        userId,
+        fecha,
+        estaMenstruando: enMenstruacion,
+        medicamentos,
+        notasLista,
+      });
+
+      sintomasRegs.push({
+        userId,
         fecha,
         nivelSangrado,
         dolores,
@@ -279,110 +227,33 @@ const poblar30DiasDemo = async () => {
         actividadesFisicas,
         emociones,
         nivelEstres,
-        suenoBloques,
+        suenoBloques: [
+          {
+            tipo: 'noche',
+            horas: horasSueno,
+            calidad: calidadSueno,
+            registradoEn: fecha,
+          },
+        ],
         sueno: {
-          horas: horasTotales,
+          horas: horasSueno,
           calidad: calidadSueno,
         },
       });
-
-      // Registro correspondiente en Mi Diario (DiaryRecord)
-      const medicamentos = [];
-      const notasLista = [];
-
-      if (esMenstruacion) {
-        medicamentos.push({
-          nombre: 'Ácido mefenámico',
-          dosis: '500 mg',
-          cantidad: 1,
-          unidad: 'comprimido',
-          tomado: true,
-        });
-        if (esPrimerDia) {
-          medicamentos.push({
-            nombre: 'Paracetamol',
-            dosis: '500 mg',
-            cantidad: 1,
-            unidad: 'comprimido',
-            tomado: true,
-          });
-          notasLista.push({
-            texto:
-              'Día 1 del ciclo: empecé con migraña con aura en la mañana, dolor pélvico fuerte y sangrado abundante al ir al baño.',
-            creadaEn: fecha,
-          });
-        } else if (diaCiclo === 2) {
-          notasLista.push({
-            texto:
-              'Segundo día de sangrado intenso con bochornos en la tarde. Una siesta corta y yoga suave ayudaron a bajar la tensión.',
-            creadaEn: fecha,
-          });
-        } else {
-          notasLista.push({
-            texto: `Día ${diaCiclo} de menstruación, sangrado disminuyendo gradualmente.`,
-            creadaEn: fecha,
-          });
-        }
-      } else if (esOvulacion) {
-        medicamentos.push({
-          nombre: 'Magnesio bisglicinato',
-          dosis: '300 mg',
-          cantidad: 1,
-          unidad: 'cápsula',
-          tomado: true,
-        });
-        notasLista.push({
-          texto: 'Molestia ovulatoria unilateral e hinchazón abdominal moderada.',
-          creadaEn: fecha,
-        });
-      } else if (esSobrecargaEmocional) {
-        notasLista.push({
-          texto:
-            'Semana con mucha carga laboral y ansiedad; noté mayor sensibilidad digestiva tras tomar café con leche y más tensión pélvica.',
-          creadaEn: fecha,
-        });
-      } else if (diaCiclo === 18) {
-        medicamentos.push({
-          nombre: 'Magnesio bisglicinato',
-          dosis: '300 mg',
-          cantidad: 1,
-          unidad: 'cápsula',
-          tomado: true,
-        });
-        notasLista.push({
-          texto:
-            'Fin de semana de paseo y descanso: dormí 8 horas, me sentí tranquila y toleré todas las comidas sin hinchazón.',
-          creadaEn: fecha,
-        });
-      } else if (diaCiclo % 5 === 0) {
-        notasLista.push({
-          texto: 'Día estable, manteniendo hidratación y alimentación antiinflamatoria.',
-          creadaEn: fecha,
-        });
-      }
-
-      registrosDiario.push({
-        userId: usuaria._id,
-        fecha,
-        estaMenstruando: esMenstruacion,
-        medicamentos,
-        notasLista,
-      });
     }
 
-    await SymptomRecord.insertMany(registrosSintomas);
-    await DiaryRecord.insertMany(registrosDiario);
+    await DiaryRecord.insertMany(diarios);
+    await SymptomRecord.insertMany(sintomasRegs);
 
-    console.log(`SymptomRecord insertados: ${registrosSintomas.length} días`);
-    console.log(`DiaryRecord insertados: ${registrosDiario.length} días`);
-    console.log('\nCredenciales para probar en la app:');
-    console.log(`  Correo: ${CORREO_DEMO}`);
-    console.log(`  Clave:  ${CLAVE_DEMO}`);
+    console.log('\nSeed de 30 días completado con éxito (IDs 100% alineados):');
+    console.log(`- Usuaria: ${CORREO_DEMO}`);
+    console.log(`- Contraseña: ${CLAVE_DEMO}`);
+    console.log(`- Registros insertados: ${diarios.length} en diaryrecords y ${sintomasRegs.length} en symptomrecords`);
   } catch (error) {
-    console.error('Error al poblar los 30 días de prueba:', error.message);
+    console.error('Error en seed de 30 días:', error.message);
   } finally {
     await mongoose.disconnect();
   }
-};
+}
 
-poblar30DiasDemo();
+seed30Dias();
