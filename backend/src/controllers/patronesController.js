@@ -33,12 +33,15 @@ const EMOCIONES_CARGA = new Set([
 const SENSACIONES_NEGATIVAS = new Set([
   'hinchazón',
   'hinchazon',
+  'hinchazón abdominal',
   'pesadez',
   'acidez',
+  'acidez o reflujo',
   'reflujo',
   'náuseas',
   'nauseas',
   'dolor',
+  'dolor abdominal',
   'cólicos',
   'colicos',
   'gases',
@@ -56,14 +59,17 @@ const SENSACIONES_NEGATIVAS = new Set([
 const SENSACIONES_POSITIVAS = new Set([
   'energía',
   'energia',
+  'con energía',
   'ligera',
   'digestión ligera',
   'digestion ligera',
   'bien',
   'satisfecha',
+  'saciada',
   'confort',
   'alivio',
   'activa',
+  'sin molestias',
 ]);
 
 const toISODate = (d) => new Date(d).toISOString().slice(0, 10);
@@ -507,52 +513,69 @@ exports.obtenerPatrones = async (req, res) => {
       });
     }
 
+    // 8. Matriz de correlación porcentual (% de días con el factor en que apareció el síntoma)
+    const tieneDolorSignificativo = (d) =>
+      (d.dolores || []).some((x) => x.intensidad >= 3) ||
+      (d.sintomas || []).some((s) =>
+        ['dolor-pelvico', 'colicos-intensos', 'dolor-lumbar', 'migrana-aura', 'dolor-ovulacion'].includes(s)
+      );
+
+    const tieneAnsiedadOCarga = (d) =>
+      (d.emociones || []).some((e) =>
+        ['ansiosa', 'ansiedad', 'abrumada', 'irritable', 'niebla mental'].includes(
+          e.toLowerCase().trim()
+        )
+      ) || (typeof d.nivelEstres === 'number' && d.nivelEstres >= 4);
+
+    const calcularCoincidencia = (diasConFactor) => {
+      if (!diasConFactor.length) return { dolor: null, ansiedad: null };
+      const conDolor = diasConFactor.filter(tieneDolorSignificativo).length;
+      const conAnsiedad = diasConFactor.filter(tieneAnsiedadOCarga).length;
+      return {
+        dolor: Math.round((conDolor / diasConFactor.length) * 100),
+        ansiedad: Math.round((conAnsiedad / diasConFactor.length) * 100),
+      };
+    };
+
+    const diasComidasMalestar = diasOrdenados.filter((d) =>
+      (d.comidas || []).some((c) =>
+        (c.sensacionDespues || []).some((s) =>
+          SENSACIONES_NEGATIVAS.has(s.toLowerCase().trim())
+        )
+      )
+    );
+
+    const diasEstresAlto = diasOrdenados.filter(
+      (d) =>
+        (typeof d.nivelEstres === 'number' && d.nivelEstres >= 4) ||
+        (d.emociones || []).some((e) => EMOCIONES_CARGA.has(e.toLowerCase().trim()))
+    );
+
+    const coincComidas = calcularCoincidencia(diasComidasMalestar);
+    const coincEstres = calcularCoincidencia(diasEstresAlto);
+    const coincSueno = calcularCoincidencia(diasPocoSueno);
+    const coincSangrado = calcularCoincidencia(diasSangrado);
+
     const matrizCorrelacion = [
       {
-        factor: 'Ánimo / Emoción',
-        dolor:
-          dolorEnBienestarEmocional === null || dolorEnCargaEmocional === null
-            ? 'Sin datos'
-            : dolorEnCargaEmocional - dolorEnBienestarEmocional >= 1
-            ? 'Sensible'
-            : 'Estable',
-        fatiga:
-          toleranciaComidaEnBienestar !== null &&
-          toleranciaComidaEnCarga !== null &&
-          toleranciaComidaEnBienestar > toleranciaComidaEnCarga
-            ? 'Mejor digestión'
-            : diasCargaEmocional.length >= 2
-            ? 'Moderada'
-            : 'Sin datos',
+        factor: 'Comidas',
+        dolor: coincComidas.dolor,
+        ansiedad: coincComidas.ansiedad,
       },
       {
-        factor: 'Sueño < 6.5 h',
-        dolor:
-          dolorTrasPocoSueno === null
-            ? 'Sin datos'
-            : dolorTrasPocoSueno >= 5
-            ? 'Alto'
-            : dolorTrasPocoSueno >= 2.5
-            ? 'Moderado'
-            : 'Bajo',
-        fatiga: diasPocoSueno.length >= 2 ? 'Frecuente' : 'Ocasional',
+        factor: 'Estrés',
+        dolor: coincEstres.dolor,
+        ansiedad: coincEstres.ansiedad,
       },
       {
-        factor: alimentosConMalestar[0]
-          ? alimentosConMalestar[0].etiqueta
-          : 'Alimentación',
-        dolor: alimentosConMalestar[0]?.tasaMalestar >= 60 ? 'Moderado' : 'Bajo',
-        fatiga: alimentosConMalestar[0]?.tasaMalestar >= 50 ? 'Asociada' : 'Baja',
+        factor: 'Dormir poco',
+        dolor: coincSueno.dolor,
+        ansiedad: coincSueno.ansiedad,
       },
       {
-        factor: 'Días con sangrado',
-        dolor:
-          dolorEnSangrado === null
-            ? 'Sin datos'
-            : dolorEnSangrado >= 5
-            ? 'Alto'
-            : 'Moderado',
-        fatiga: diasSangrado.length >= 2 ? 'Presente' : 'Sin datos',
+        factor: 'Sangrado',
+        dolor: coincSangrado.dolor,
+        ansiedad: coincSangrado.ansiedad,
       },
     ];
 

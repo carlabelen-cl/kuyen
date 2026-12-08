@@ -32,8 +32,8 @@ const poblar30DiasDemo = async () => {
     await mongoose.connect(process.env.MONGODB_URI);
     console.log('Conectado a MongoDB Atlas\n');
 
-    // 1. Crear o actualizar la usuaria demo con su perfil clínico completo
-    const claveEncriptada = await bcrypt.hash(CLAVE_DEMO, 10);
+    // 1. Crear o actualizar la usuaria demo con los campos exactos del esquema User.js
+    const passwordHash = await bcrypt.hash(CLAVE_DEMO, 10);
 
     const usuaria = await User.findOneAndUpdate(
       { correo: CORREO_DEMO },
@@ -42,23 +42,33 @@ const poblar30DiasDemo = async () => {
           nombre: 'Camila Valdés',
           edad: 28,
           correo: CORREO_DEMO,
-          clave: claveEncriptada,
-          diagnosticos: ['Adenomiosis', 'Endometriosis'],
-          etapa: 'En estudio médico',
-          antiguedad: '3 a 5 años',
-          sintomas: [
-            'dolor-pelvico',
-            'colicos-intensos',
-            'dolor-lumbar',
-            'migrana-aura',
-            'hinchazon-abdominal',
-            'fatiga-extrema',
-            'bochornos',
-          ],
-          onboardingCompleto: true,
+          passwordHash,
+          perfilClinico: {
+            diagnosticos: ['Adenomiosis', 'Endometriosis'],
+            etapa: 'En estudio médico',
+            antiguedad: '3 a 5 años',
+            sintomas: [
+              'dolor-pelvico',
+              'colicos-intensos',
+              'dolor-lumbar',
+              'migrana-aura',
+              'hinchazon-abdominal',
+              'fatiga-extrema',
+              'bochornos',
+            ],
+            onboardingCompleto: true,
+          },
+        },
+        $unset: {
+          clave: 1,
+          diagnosticos: 1,
+          etapa: 1,
+          antiguedad: 1,
+          sintomas: 1,
+          onboardingCompleto: 1,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
     );
     console.log(`Usuaria demo lista: ${usuaria.nombre} (${CORREO_DEMO})`);
 

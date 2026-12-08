@@ -15,9 +15,35 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 type MatrizFila = {
   factor: string;
-  dolor: string;
-  fatiga: string;
+  dolor: number | null;
+  ansiedad: number | null;
 };
+
+const nivelCoincidencia = (v: number | null) => {
+  if (v === null) return 0;
+  if (v >= 80) return 3;
+  if (v >= 70) return 2;
+  if (v >= 50) return 1;
+  return 0;
+};
+
+const FONDOS_MATRIZ = [
+  colors.surface,     // < 50% (clarito)
+  colors.primarySoft, // 50% - 69%
+  colors.primary,     // 70% - 79%
+  colors.primaryDark, // >= 80% (oscuro)
+];
+
+function CeldaPorcentaje({ valor }: { valor: number | null }) {
+  const n = nivelCoincidencia(valor);
+  return (
+    <View style={[styles.heatCell, { backgroundColor: FONDOS_MATRIZ[n] }]}>
+      <Text style={[styles.heatCellText, { color: n >= 2 ? colors.card : colors.text }]}>
+        {valor === null ? '—' : `${valor}%`}
+      </Text>
+    </View>
+  );
+}
 
 export default function HomeScreen() {
   const navigation = useNavigation<Nav>();
@@ -90,10 +116,8 @@ export default function HomeScreen() {
         </View>
 
         {/* Matriz de correlación */}
-        <Text style={styles.sectionTitle}>Matriz de correlación</Text>
-        <Text style={styles.sectionSub}>
-          Relación observada entre tus hábitos y tus síntomas en los últimos 30 días.
-        </Text>
+        <Text style={styles.sectionTitle}>Conoce tus patrones</Text>
+        <Text style={styles.sectionSub}>Últimos 30 días</Text>
 
         {cargandoMatriz ? (
           <View style={styles.matrixCard}>
@@ -105,35 +129,44 @@ export default function HomeScreen() {
               Faltan {Math.max(0, 14 - diasRegistrados)} día(s) de registro ({diasRegistrados}/14)
             </Text>
             <Text style={styles.pendingSub}>
-              Cuando completes al menos 14 días registrados, aquí verás cómo influyen tu sueño, alimentación, ejercicio y sangrado en tus síntomas.
+              Cuando completes al menos 14 días registrados, aquí verás el porcentaje de coincidencia entre tus hábitos y tus síntomas.
             </Text>
           </View>
         ) : (
-          <View style={styles.matrixCard}>
-            <View style={[styles.matrixRow, styles.matrixHead]}>
-              <Text style={[styles.cell, styles.headText, { flex: 1.4 }]}>Factor</Text>
-              <Text style={[styles.cell, styles.headText]}>Dolor</Text>
-              <Text style={[styles.cell, styles.headText]}>Fatiga</Text>
-            </View>
-            {matriz.map((row, idx) => (
-              <View
-                key={row.factor}
-                style={[styles.matrixRow, idx < matriz.length - 1 && styles.matrixBorder]}
-              >
-                <Text style={[styles.cell, styles.factorText, { flex: 1.4 }]}>{row.factor}</Text>
-                <View style={styles.cell}>
-                  <View style={styles.pill}>
-                    <Text style={styles.pillText}>{row.dolor}</Text>
-                  </View>
-                </View>
-                <View style={styles.cell}>
-                  <View style={styles.pill}>
-                    <Text style={styles.pillText}>{row.fatiga}</Text>
-                  </View>
-                </View>
+          <>
+            <View style={styles.matrixCard}>
+              <Text style={styles.matrixTitle}>Posibles gatillantes</Text>
+
+              <View style={styles.matrixHeaderRow}>
+                <Text style={[styles.headText, { flex: 1.3, textAlign: 'left' }]}>Factor</Text>
+                <Text style={styles.headText}>Dolor</Text>
+                <Text style={styles.headText}>Ansiedad</Text>
               </View>
-            ))}
-          </View>
+
+              {matriz.map((row) => (
+                <View key={row.factor} style={styles.matrixDataRow}>
+                  <Text style={styles.factorText}>{row.factor}</Text>
+                  <CeldaPorcentaje valor={row.dolor} />
+                  <CeldaPorcentaje valor={row.ansiedad} />
+                </View>
+              ))}
+
+              <View style={styles.legendRow}>
+                <Text style={styles.legendText}>Menor coincidencia</Text>
+                {FONDOS_MATRIZ.map((bg, i) => (
+                  <View key={i} style={[styles.legendBox, { backgroundColor: bg }]} />
+                ))}
+                <Text style={styles.legendText}>Mayor</Text>
+              </View>
+            </View>
+
+            <View style={styles.clinicalNote}>
+              <Ionicons name="information-circle-outline" size={18} color={colors.muted} />
+              <Text style={styles.clinicalNoteText}>
+                % de días con el factor en que apareció el síntoma. Son coincidencias, no causas ni un diagnóstico.
+              </Text>
+            </View>
+          </>
         )}
       </KeyboardAwareScroll>
     </SafeAreaView>
@@ -193,7 +226,7 @@ const styles = StyleSheet.create({
   badgeText: { fontFamily: fonts.semi, fontSize: 11, letterSpacing: 1, color: colors.primary },
   heroTitle: { fontFamily: fonts.heading, fontSize: 24, color: colors.text, marginBottom: 6 },
   heroSub: { fontFamily: fonts.body, fontSize: 14, color: colors.muted, lineHeight: 20, marginBottom: 18 },
-  sectionTitle: { fontFamily: fonts.semi, fontSize: 18, color: colors.text },
+  sectionTitle: { fontFamily: fonts.heading, fontSize: 22, color: colors.text },
   sectionSub: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: 2, marginBottom: 14 },
   matrixCard: {
     backgroundColor: colors.card,
@@ -214,17 +247,28 @@ const styles = StyleSheet.create({
     color: colors.muted,
     lineHeight: 19,
   },
-  matrixRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12 },
-  matrixHead: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingTop: 4 },
-  matrixBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
-  cell: { flex: 1, alignItems: 'center' },
-  headText: { fontFamily: fonts.semi, fontSize: 12, color: colors.muted, textAlign: 'center' },
-  factorText: { fontFamily: fonts.medium, fontSize: 14, color: colors.text, textAlign: 'left' },
-  pill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
+  matrixTitle: { fontFamily: fonts.semi, fontSize: 16, color: colors.text, marginBottom: 14 },
+  matrixHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 8 },
+  matrixDataRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8, gap: 8 },
+  headText: { flex: 1, fontFamily: fonts.medium, fontSize: 12, color: colors.muted, textAlign: 'center' },
+  factorText: { flex: 1.3, fontFamily: fonts.semi, fontSize: 14, color: colors.text },
+  heatCell: { flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  heatCellText: { fontFamily: fonts.semi, fontSize: 14 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10 },
+  legendBox: { width: 18, height: 10, borderRadius: 3 },
+  legendText: { fontFamily: fonts.body, fontSize: 11, color: colors.muted },
+  clinicalNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 12,
+    paddingHorizontal: 4,
   },
-  pillText: { fontFamily: fonts.medium, fontSize: 12, color: colors.primary },
+  clinicalNoteText: {
+    flex: 1,
+    fontFamily: fonts.body,
+    fontSize: 12,
+    color: colors.muted,
+    lineHeight: 17,
+  },
 });
