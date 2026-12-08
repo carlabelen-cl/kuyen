@@ -513,37 +513,48 @@ exports.obtenerPatrones = async (req, res) => {
       });
     }
 
-    // 8. Matriz de correlación porcentual (% de días con el factor en que apareció el síntoma)
-    const tieneDolorSignificativo = (d) =>
-      (d.dolores || []).some((x) => x.intensidad >= 3) ||
-      (d.sintomas || []).some((s) =>
-        ['dolor-pelvico', 'colicos-intensos', 'dolor-lumbar', 'migrana-aura', 'dolor-ovulacion'].includes(s)
-      );
+    // 8. Matriz de correlación porcentual
+    // Brote de dolor significativo (>= 5/10) para discriminar días de reagudización frente a dolor leve basal
+    const tieneBroteDolor = (d) =>
+      (d.dolores || []).some((x) => x.intensidad >= 5) ||
+      (d.sintomas || []).includes('dolor-incapacitante');
 
-    const tieneAnsiedadOCarga = (d) =>
+    // Ansiedad / sobrecarga cognitivo-emocional
+    const tieneAnsiedad = (d) =>
       (d.emociones || []).some((e) =>
-        ['ansiosa', 'ansiedad', 'abrumada', 'irritable', 'niebla mental'].includes(
+        ['ansiosa', 'ansiedad', 'abrumada', 'niebla mental'].includes(
           e.toLowerCase().trim()
         )
       ) || (typeof d.nivelEstres === 'number' && d.nivelEstres >= 4);
 
+    // En Comidas: evaluamos los días con comidas que generaron malestar digestivo vs. todos los días con registro alimentario
+    const diasConComidas = diasOrdenados.filter((d) => (d.comidas || []).length > 0);
+    const diasComidasConMalestarYBrote = diasConComidas.filter((d) => {
+      const malestarDigestivo = (d.comidas || []).some((c) =>
+        (c.sensacionDespues || []).some((s) =>
+          SENSACIONES_NEGATIVAS.has(s.toLowerCase().trim())
+        )
+      );
+      return malestarDigestivo && tieneBroteDolor(d);
+    });
+    const diasComidasConMalestarYAnsiedad = diasConComidas.filter((d) => {
+      const malestarDigestivo = (d.comidas || []).some((c) =>
+        (c.sensacionDespues || []).some((s) =>
+          SENSACIONES_NEGATIVAS.has(s.toLowerCase().trim())
+        )
+      );
+      return malestarDigestivo && tieneAnsiedad(d);
+    });
+
     const calcularCoincidencia = (diasConFactor) => {
       if (!diasConFactor.length) return { dolor: null, ansiedad: null };
-      const conDolor = diasConFactor.filter(tieneDolorSignificativo).length;
-      const conAnsiedad = diasConFactor.filter(tieneAnsiedadOCarga).length;
+      const conDolor = diasConFactor.filter(tieneBroteDolor).length;
+      const conAnsiedad = diasConFactor.filter(tieneAnsiedad).length;
       return {
         dolor: Math.round((conDolor / diasConFactor.length) * 100),
         ansiedad: Math.round((conAnsiedad / diasConFactor.length) * 100),
       };
     };
-
-    const diasComidasMalestar = diasOrdenados.filter((d) =>
-      (d.comidas || []).some((c) =>
-        (c.sensacionDespues || []).some((s) =>
-          SENSACIONES_NEGATIVAS.has(s.toLowerCase().trim())
-        )
-      )
-    );
 
     const diasEstresAlto = diasOrdenados.filter(
       (d) =>
@@ -551,7 +562,6 @@ exports.obtenerPatrones = async (req, res) => {
         (d.emociones || []).some((e) => EMOCIONES_CARGA.has(e.toLowerCase().trim()))
     );
 
-    const coincComidas = calcularCoincidencia(diasComidasMalestar);
     const coincEstres = calcularCoincidencia(diasEstresAlto);
     const coincSueno = calcularCoincidencia(diasPocoSueno);
     const coincSangrado = calcularCoincidencia(diasSangrado);
@@ -559,8 +569,12 @@ exports.obtenerPatrones = async (req, res) => {
     const matrizCorrelacion = [
       {
         factor: 'Comidas',
-        dolor: coincComidas.dolor,
-        ansiedad: coincComidas.ansiedad,
+        dolor: diasConComidas.length
+          ? Math.round((diasComidasConMalestarYBrote.length / diasConComidas.length) * 100)
+          : null,
+        ansiedad: diasConComidas.length
+          ? Math.round((diasComidasConMalestarYAnsiedad.length / diasConComidas.length) * 100)
+          : null,
       },
       {
         factor: 'Estrés',
