@@ -725,3 +725,28 @@ Los siguientes son ejemplos representativos de las consultas realizadas durante 
 **5. Funcionalidad**
 
 > PORRRRR FINNNN FUNCIONAAAAAAA se conecto mongoDB, el problemita era el tema de la IP habia registrada otra, por el wifi puede ser :D
+## 8. Evidencia de las colecciones en MongoDB Atlas
+
+### 8.1. Colección catalogitems
+
+![Colección catalogitems](imagen/catalogitems.png)
+
+### 8.2. Colección diaryrecords
+
+![Colección diaryrecords](imagen/diaryrecords.png)
+
+### 8.3. Colección symptomcategories
+
+![Colección symptomcategories](imagen/symptomcategories.png)
+
+### 8.4. Colección symptomrecords
+
+![Colección symptomrecords](imagen/symptomrecords.png)
+
+### 8.5. Colección symptoms
+
+![Colección symptoms](imagen/symptoms.png)
+
+### 8.6. Colección users
+
+![Colección users](imagen/users.png)
