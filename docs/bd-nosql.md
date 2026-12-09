@@ -668,11 +668,6 @@ node database/queries/operacionesCRUD.js
 node database/queries/compararIndices.js
 ```
 
-**Prueba de validación de documentos:**
-
-```bash
-node database/schema/pruebaValidacion.js
-```
 
 Estos scripts permiten comprobar las relaciones entre colecciones, las operaciones de lectura y escritura, las agregaciones, el comportamiento de los índices y las reglas de validación definidas mediante Mongoose.
 
