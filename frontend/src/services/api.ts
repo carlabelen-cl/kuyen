@@ -1,7 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Cambia entre tu servidor local (IP de tu PC en Wi-Fi) o Render según estés probando
-const API_URL = 'https://kuyen.onrender.com';
+const API_URL = process.env.EXPO_PUBLIC_API_URL;
+
+if (!API_URL) {
+  throw new Error('No se encontró EXPO_PUBLIC_API_URL');
+}
 
 export async function apiRequest(
   endpoint: string,
