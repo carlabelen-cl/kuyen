@@ -337,8 +337,5 @@ Los scripts de seed permiten inicializar catálogos y generar datos de demostrac
 ## 14. Documentación adicional
 
 - [Bitácora de integración y uso de IA](docs/bitacora.md).
-- [Documentación de la base de datos NoSQL](../docs/bd-nosql.md).
-- [Repositorio del backend](URL_REPOSITORIO_BACKEND).
-- [Repositorio del frontend](URL_REPOSITORIO_FRONTEND).
-- [Prototipo de Kuyén en Figma](URL_FIGMA).
+- [Prototipo de Kuyén en Figma](https://www.figma.com/design/gWEZeufn8JhSFFmMwTTOtn/Kuy%C3%A9n?node-id=0-1&p=f&t=H8m86HrTtdbpQC8r-0).
 - [API desplegada en Render](https://kuyen.onrender.com).
