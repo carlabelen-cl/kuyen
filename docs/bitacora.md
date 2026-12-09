@@ -315,30 +315,30 @@ Reglas establecidas para la IA durante la conversación:
 
 Las capturas se encuentran en la carpeta `img/` del repositorio.
 
-![Captura 1](img/pantallazo1.png)
+![Captura 1](image/pantallazo1.png)
 
-![Captura 2](img/pantallazo2.png)
+![Captura 2](image/pantallazo2.png)
 
-![Captura 3](img/pantallazo3.png)
+![Captura 3](image/pantallazo3.png)
 
-![Captura 4](img/pantallazo4.png)
+![Captura 4](image/pantallazo4.png)
 
-![Captura 5](img/pantallazo5.png)
+![Captura 5](image/pantallazo5.png)
 
-![Captura 6](img/pantallazo6.png)
+![Captura 6](image/pantallazo6.png)
 
-![Captura 7](img/pantallazo7.png)
+![Captura 7](image/pantallazo7.png)
 
-![Captura 8](img/pantallazo8.png)
+![Captura 8](image/pantallazo8.png)
 
-![Captura 9](img/pantallazo9.png)
+![Captura 9](image/pantallazo9.png)
 
-![Captura 10](img/pantallazo10.png)
+![Captura 10](image/pantallazo10.png)
 
-![Captura 11](img/pantallazo11.png)
+![Captura 11](image/pantallazo11.png)
 
-![Captura 12](img/pantallazo12.png)
+![Captura 12](image/pantallazo12.png)
 
-![Captura 13](img/pantallazo13.png)
+![Captura 13](image/pantallazo13.png)
 
-![Captura 14](img/pantallazo14.png)
+![Captura 14](image/pantallazo14.png)
