@@ -405,6 +405,437 @@ La implementación se comprobó mediante:
 
 Las decisiones finales de diseño e implementación fueron revisadas durante el desarrollo del proyecto, considerando su funcionamiento y los requerimientos establecidos.
 
+## 4. Consultas por funcionalidad
+
+En esta sección se describen las consultas y operaciones que permiten recuperar, crear, actualizar y eliminar información en las distintas funcionalidades de Kuyén.
+
+Las operaciones se ejecutan desde el backend desarrollado con Node.js, Express y Mongoose, que actúa como intermediario entre el frontend y MongoDB Atlas.
+
+### 4.1. Registro e inicio de sesión
+
+**Colección utilizada:** `users`.
+
+Esta funcionalidad permite registrar nuevas usuarias y validar sus credenciales al iniciar sesión.
+
+Las principales operaciones son:
+
+- **Registro:** creación de un documento mediante `User.create()`.
+- **Inicio de sesión:** búsqueda de la usuaria mediante su correo electrónico con `User.findOne()` y posterior verificación de la contraseña utilizando su hash almacenado.
+
+Ejemplo de consulta:
+
+```javascript
+const usuaria = await User.findOne({
+  correo: correo.toLowerCase()
+});
+```
+
+Esta consulta permite localizar a la usuaria mediante su correo electrónico, que se encuentra definido como único en el modelo.
+
+La contraseña se verifica mediante su hash, evitando almacenar las credenciales originales en la base de datos.
+
+### 4.2. Perfil clínico y datos de la usuaria
+
+**Colección utilizada:** `users`.
+
+Esta funcionalidad permite consultar y actualizar la información personal y clínica de la usuaria.
+
+Las operaciones principales son:
+
+- **Consultar perfil:** búsqueda mediante `User.findById()`.
+- **Actualizar perfil:** modificación de los campos correspondientes mediante `User.findByIdAndUpdate()`.
+
+Ejemplo de consulta:
+
+```javascript
+const usuaria = await User.findById(usuarioId);
+```
+
+Ejemplo de actualización:
+
+```javascript
+const perfilActualizado = await User.findByIdAndUpdate(
+  usuarioId,
+  {
+    $set: {
+      perfilClinico: nuevoPerfil
+    }
+  },
+  {
+    returnDocument: 'after',
+    runValidators: true
+  }
+);
+```
+
+Estas consultas permiten mantener actualizada la información clínica sin necesidad de crear un documento independiente por cada modificación del perfil.
+
+### 4.3. Catálogo y selección de síntomas
+
+**Colecciones utilizadas:** `symptoms` y `symptomcategories`.
+
+Esta funcionalidad permite mostrar las categorías disponibles y consultar los síntomas asociados a cada una.
+
+Primero se consultan las categorías:
+
+```javascript
+const categorias = await SymptomCategory.find();
+```
+
+Posteriormente, se filtran los síntomas de acuerdo con la categoría seleccionada y su estado de disponibilidad:
+
+```javascript
+const sintomas = await Symptom.find({
+  categoriaId: 'dolor',
+  activo: true
+});
+```
+
+La consulta utiliza dos criterios:
+
+- `categoriaId`: identifica la categoría seleccionada.
+- `activo`: permite mostrar únicamente los síntomas disponibles.
+
+Esta búsqueda aprovecha el índice compuesto `{ categoriaId: 1, activo: 1 }`, definido en el modelo `Symptom`.
+
+### 4.4. Catálogo de alimentos y actividades
+
+**Colección utilizada:** `catalogitems`.
+
+Esta colección almacena elementos que pueden utilizarse en los registros de Kuyén, como alimentos y actividades físicas.
+
+Los elementos se organizan mediante información que permite distinguir su tipo y nombre. Esto facilita recuperar las opciones correspondientes a cada funcionalidad de la aplicación.
+
+El índice definido sobre los campos `tipo` y `nombre` permite optimizar las búsquedas que utilizan estos criterios.
+
+La colección funciona como un catálogo de opciones disponibles, evitando tener que definir manualmente todos sus elementos dentro de cada registro diario.
+
+### 4.5. Registro de síntomas
+
+**Colección utilizada:** `symptomrecords`.
+
+Esta colección almacena la información correspondiente al registro de síntomas de cada usuaria.
+
+Incluye datos asociados a la experiencia diaria, como síntomas seleccionados, intensidad de los dolores, nivel de sangrado, emociones, actividades físicas y otros factores registrados en la aplicación.
+
+Las operaciones se realizan desde el backend mediante el modelo correspondiente y consideran la identidad de la usuaria autenticada.
+
+Entre las operaciones principales se encuentran:
+
+- **Crear:** guardar un nuevo registro de síntomas.
+- **Consultar:** recuperar los registros asociados a una usuaria y una fecha determinada.
+- **Actualizar:** modificar la información de un registro existente.
+- **Eliminar:** eliminar un registro cuando corresponde.
+
+La información se almacena en documentos con estructuras anidadas y arreglos, permitiendo agrupar los datos relacionados con una misma jornada.
+
+### 4.6. Diario personal
+
+**Colección utilizada:** `diaryrecords`.
+
+Esta colección almacena los registros personales del diario de cada usuaria.
+
+Entre la información registrada se encuentran datos relacionados con la menstruación, medicamentos y notas personales.
+
+Cada documento se asocia a una usuaria mediante el campo `userId` y contiene una fecha que permite identificar la jornada correspondiente.
+
+Las operaciones principales permiten:
+
+- Crear registros del diario.
+- Consultar el historial de una usuaria.
+- Buscar registros por fecha.
+- Actualizar la información almacenada.
+- Eliminar registros cuando corresponde.
+
+Las consultas consideran la identidad de la usuaria autenticada para evitar que pueda acceder a información perteneciente a otras usuarias.
+
+### 4.7. Historial de registros y análisis de síntomas
+
+**Colecciones utilizadas:** `symptomrecords`, `diaryrecords` y `users`.
+
+Además de las consultas individuales, se implementaron operaciones de agregación para relacionar información y obtener estadísticas.
+
+#### A. Relacionar registros con sus usuarias mediante `$lookup`
+
+Se utiliza una agregación para combinar los documentos de registro con los documentos correspondientes de `users`.
+
+La operación emplea:
+
+- `$lookup`: relaciona las colecciones mediante el identificador de la usuaria.
+- `$unwind`: permite trabajar con la información de la usuaria relacionada.
+- `$project`: selecciona los campos que se desean mostrar.
+- `$sort`: ordena los resultados según la fecha.
+
+Esta consulta permite obtener información de los registros junto con los datos de sus respectivas usuarias.
+
+En la prueba realizada con los datos de ejemplo, se obtuvieron **10 registros relacionados correctamente con sus respectivas usuarias**.
+
+#### B. Obtener estadísticas de síntomas mediante `$group`
+
+También se implementó una agregación para analizar la frecuencia de los síntomas registrados.
+
+El proceso utiliza:
+
+- `$match`: selecciona los registros que contienen síntomas.
+- `$unwind`: separa los elementos del arreglo de síntomas.
+- `$group`: agrupa los documentos por síntoma y calcula su frecuencia.
+- `$project`: organiza los resultados y calcula la cantidad de usuarias asociadas a cada síntoma.
+- `$sort`: ordena los resultados según su frecuencia.
+
+Esta operación permite identificar cuáles son los síntomas que aparecen con mayor frecuencia en los registros de prueba.
+
+En la ejecución realizada se identificaron **18 síntomas distintos**. Los resultados mostraron que `hinchazon` y `fatiga` fueron los síntomas más frecuentes, con 2 registros y 2 usuarias asociadas cada uno. Los otros síntomas aparecieron una vez cada uno.
+
+### 4.8. Resumen de consultas por funcionalidad
+
+| Funcionalidad | Colecciones | Operaciones principales |
+|---|---|---|
+| Registro e inicio de sesión | `users` | `create()`, `findOne()` |
+| Perfil clínico | `users` | `findById()`, `findByIdAndUpdate()` |
+| Categorías de síntomas | `symptomcategories` | `find()` |
+| Selección de síntomas | `symptoms` | `find()` con filtros |
+| Catálogo de alimentos y actividades | `catalogitems` | Consultas según tipo y nombre |
+| Registro de síntomas | `symptomrecords` | Creación, consulta, actualización y eliminación |
+| Diario personal | `diaryrecords` | Creación, consulta, actualización y eliminación |
+| Relación entre usuarias y registros | Colecciones de registros y `users` | `$lookup`, `$unwind`, `$project` |
+| Estadísticas de síntomas | `symptomrecords` | `$match`, `$unwind`, `$group`, `$sort` |
+
+Las consultas descritas corresponden a las operaciones implementadas y probadas en el backend y en los scripts de consulta de la base de datos. Las agregaciones de análisis se utilizan como consultas de procesamiento de información y no representan necesariamente pantallas independientes del frontend.
+
+## 5. Índices y optimización de consultas
+
+Los índices en MongoDB permiten optimizar las consultas al facilitar la localización de documentos sin necesidad de recorrer toda una colección.
+
+En Kuyén se definieron índices únicos y compuestos para mejorar la búsqueda de información, evitar registros duplicados y optimizar las consultas más frecuentes.
+
+### 5.1. Índices implementados
+
+#### A. Índice único en users
+
+La colección `users` utiliza un índice único sobre el campo `correo`.
+
+Este índice evita que dos usuarias puedan registrarse utilizando la misma dirección de correo electrónico.
+
+```javascript
+correo: {
+  type: String,
+  required: true,
+  unique: true,
+  lowercase: true,
+  trim: true
+}
+```
+
+**Justificación:** permite localizar a las usuarias mediante su correo electrónico y garantiza su unicidad dentro de la colección.
+
+#### B. Índice compuesto en symptoms
+
+En la colección `symptoms` se definió el siguiente índice compuesto:
+
+```javascript
+symptomSchema.index({ categoriaId: 1, activo: 1 });
+```
+
+Este índice considera dos campos:
+
+- `categoriaId`: identifica la categoría del síntoma.
+- `activo`: indica si el síntoma está disponible.
+
+**Justificación:** permite optimizar las consultas que filtran los síntomas por categoría y estado de disponibilidad, como ocurre al mostrar el catálogo de síntomas en Kuyén.
+
+#### C. Índices compuestos únicos en los registros
+
+En las colecciones `diaryrecords` y `symptomrecords` se definieron índices compuestos únicos utilizando los campos `userId` y `fecha`.
+
+```javascript
+{ userId: 1, fecha: 1 }
+```
+
+Estos índices consideran:
+
+- `userId`: identifica a la usuaria propietaria del registro.
+- `fecha`: identifica la jornada correspondiente.
+
+**Justificación:** permiten optimizar las búsquedas de registros por usuaria y fecha, además de impedir que una misma usuaria tenga más de un documento del mismo tipo para una misma jornada.
+
+#### D. Índices únicos en los identificadores del catálogo
+
+Las colecciones `symptoms` y `symptomcategories` también utilizan índices únicos sobre el campo `id`.
+
+Estos índices permiten mantener identificadores propios sin duplicados dentro de cada colección.
+
+#### E. Índice en catalogitems
+
+La colección `catalogitems` utiliza un índice compuesto sobre los campos `tipo` y `nombre`.
+
+```javascript
+{ tipo: 1, nombre: 1 }
+```
+
+**Justificación:** permite optimizar las búsquedas de elementos del catálogo considerando su tipo y nombre, facilitando la recuperación de opciones disponibles en la aplicación.
+
+### 5.2. Justificación general de los índices
+
+Los índices fueron definidos considerando las consultas que realiza Kuyén:
+
+| Colección | Índice | Tipo | Justificación |
+|---|---|---|---|
+| `users` | `{ correo: 1 }` | Único | Evitar correos duplicados y facilitar búsquedas por correo. |
+| `symptoms` | `{ id: 1 }` | Único | Evitar identificadores de síntomas duplicados. |
+| `symptoms` | `{ categoriaId: 1, activo: 1 }` | Compuesto | Optimizar filtros por categoría y disponibilidad. |
+| `symptomcategories` | `{ id: 1 }` | Único | Evitar identificadores de categorías duplicados. |
+| `diaryrecords` | `{ userId: 1, fecha: 1 }` | Compuesto único | Evitar registros duplicados por usuaria y fecha. |
+| `symptomrecords` | `{ userId: 1, fecha: 1 }` | Compuesto único | Evitar registros de síntomas duplicados por usuaria y fecha. |
+| `catalogitems` | `{ tipo: 1, nombre: 1 }` | Compuesto | Facilitar búsquedas por tipo y nombre. |
+
+### 5.3. Comparación de consultas mediante explain()
+
+Para comprobar el funcionamiento del índice compuesto de la colección `symptoms`, se realizó una comparación utilizando `explain('executionStats')`.
+
+Se ejecutó la misma consulta en dos escenarios:
+
+**Consulta utilizando el índice:**
+
+```javascript
+db.symptoms.find({
+  categoriaId: 'dolor',
+  activo: true
+}).explain('executionStats');
+```
+
+**Consulta forzando un recorrido completo de la colección:**
+
+```javascript
+db.symptoms.find({
+  categoriaId: 'dolor',
+  activo: true
+}).hint({ $natural: 1 }).explain('executionStats');
+```
+
+El método `hint({ $natural: 1 })` fuerza a MongoDB a recorrer la colección siguiendo su orden natural, sin utilizar el índice compuesto.
+
+### 5.4. Resultados obtenidos
+
+La colección `symptoms` contenía 81 documentos al momento de realizar la prueba. Ambas consultas devolvieron los mismos 12 documentos correspondientes a los síntomas activos de la categoría `dolor`.
+
+| Métrica | Con índice | Sin índice |
+|---|---:|---:|
+| Etapa de ejecución | IXSCAN | COLLSCAN |
+| Índice utilizado | `categoriaId_1_activo_1` | Ninguno |
+| Documentos devueltos | 12 | 12 |
+| Claves examinadas | 12 | 0 |
+| Documentos examinados | 12 | 81 |
+| Tiempo de ejecución | 0 ms | 0 ms |
+
+Los resultados demuestran que:
+
+- **IXSCAN:** MongoDB utilizó el índice compuesto para localizar los documentos correspondientes.
+- **COLLSCAN:** MongoDB recorrió los 81 documentos de la colección para encontrar los mismos 12 resultados.
+
+En esta prueba, la consulta con índice examinó 12 documentos, mientras que la consulta sin índice examinó los 81 documentos existentes.
+
+Ambas consultas registraron un tiempo de ejecución de 0 milisegundos. Debido al tamaño reducido de la colección, no es posible demostrar una diferencia de tiempo significativa. Sin embargo, la cantidad de documentos examinados permite comprobar el beneficio del índice en este escenario.
+
+### 5.5. Conclusión
+
+La implementación de índices en Kuyén permite mejorar la organización y recuperación de información, evitar duplicidad de datos y optimizar las consultas frecuentes.
+
+La comparación mediante `explain('executionStats')` permitió verificar experimentalmente el uso del índice compuesto en la colección `symptoms`, demostrando una reducción en la cantidad de documentos examinados frente a un recorrido completo de la colección.
+
+## 6. Instrucciones de ejecución
+
+### 6.1. Requisitos previos
+
+Para ejecutar el proyecto y sus operaciones de base de datos se requiere:
+
+- Node.js y npm instalados.
+- Acceso a una instancia de MongoDB Atlas.
+- Las dependencias del backend instaladas.
+- Acceso al repositorio del proyecto.
+
+### 6.2. Configuración del entorno
+
+Primero, se debe clonar el repositorio y acceder a la carpeta del proyecto:
+
+```bash
+git clone <URL_DEL_REPOSITORIO>
+cd Kuyén
+```
+
+Dentro de la carpeta `backend`, se deben instalar las dependencias:
+
+```bash
+cd backend
+npm install
+```
+
+Luego, se debe crear un archivo `.env` dentro de `backend`, tomando como referencia el archivo `.env.example`.
+
+Este archivo debe contener las variables de entorno necesarias:
+
+```env
+PORT=3000
+MONGODB_URI=<URI_DE_CONEXION>
+JWT_SECRET=<CLAVE_SECRETA>
+```
+
+Los valores deben reemplazarse por las credenciales correspondientes. El archivo `.env` no debe compartirse ni subirse al repositorio, ya que contiene información sensible.
+
+### 6.3. Ejecución del backend
+
+Desde la carpeta `backend`, se inicia el servidor mediante:
+
+```bash
+npm run dev
+```
+
+El servidor establece la conexión con MongoDB Atlas antes de comenzar a recibir solicitudes.
+
+### 6.4. Inicialización de datos de prueba
+
+Desde la carpeta raíz del proyecto, se pueden ejecutar los scripts de inicialización:
+
+```bash
+node database/seed/sintomasSeed.js
+node database/seed/datosPruebaSeed.js
+```
+
+El primer script carga las categorías y los síntomas del catálogo. El segundo genera usuarias y registros diarios de prueba.
+
+Estos scripts utilizan operaciones de actualización o inserción (*upsert*) para evitar duplicar los datos que ya existen cuando se vuelven a ejecutar.
+
+La colección `catalogitems` cuenta con su propio catálogo de elementos utilizado por la aplicación. Su inicialización debe realizarse mediante el script de catálogo correspondiente, cuando se requiera cargar nuevamente sus datos.
+
+### 6.5. Ejecución de consultas y pruebas
+
+Los siguientes comandos se ejecutan desde la carpeta raíz del proyecto:
+
+**Relación entre registros y usuarias mediante `$lookup`:**
+
+```bash
+node database/queries/relacionarRegistrosUsuarios.js
+```
+
+**Estadísticas de síntomas mediante agregaciones:**
+
+```bash
+node database/queries/estadisticasSintomas.js
+```
+
+**Operaciones CRUD sobre registros:**
+
+```bash
+node database/queries/operacionesCRUD.js
+```
+
+**Comparación del uso de índices:**
+
+```bash
+node database/queries/compararIndices.js
+```
+
+Estos scripts permiten comprobar las relaciones entre colecciones, las operaciones de lectura y escritura, las agregaciones, el comportamiento de los índices y las reglas de validación definidas mediante Mongoose.
+
 ### 7.2. Ejemplos de prompts utilizados
 
 Los siguientes son ejemplos representativos de las consultas realizadas durante el desarrollo de Kuyén. Fueron reconstruidos a partir del proceso de trabajo y no corresponden necesariamente a transcripciones textuales.
